@@ -1,0 +1,5 @@
+/Debug/
+/Release/
+*.log
+__pycache__
+bin
