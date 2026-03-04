@@ -36,4 +36,9 @@ def sprintf_arr(arr, spec='02X', lf=0):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.DEBUG, format='%(asctime)s %(levelname)s : %(message)s : %(filename)s, %(lineno)d', datefmt='%Y/%m/%d %H:%M:%S')
+    packet = [1, 2, 3, 10, 20, 30, 400]
+    log.info(to_string(packet))
+    log.info(to_hex(packet))
+    log.info(to_bin(packet))
+
     log.info('Buy')
