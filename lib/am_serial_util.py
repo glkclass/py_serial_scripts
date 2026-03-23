@@ -76,7 +76,8 @@ AM_SERIAL_CMD_RD_MIPI_DPHY_REG = 0x07               # Read MIPI DPHY register
 # Rd Flash cmd
 AM_SERIAL_CMD_RD_FLASH_CRC = 0x20                   # Read flash crc
 
-AM_SERIAL_CMD_RD_TELEMETRY_REG = 0x70               # Read Telemetry regs
+AM_SERIAL_CMD_RD_TELEMETRY_REG_0 = 0x70               # Read Telemetry regs
+AM_SERIAL_CMD_RD_TELEMETRY_REG_1 = 0x71               # Read Telemetry regs
 
 # 1-byte write commands starting from 0x80
 AM_CMD_WR_SENSOR_REG = 0x80                         # Write 16-bit([IIC_TX_BYTE0, IIC_TX_BYTE1]) value to Sensor SPI
@@ -170,7 +171,7 @@ def flash_op(flash_idx=0, flash_addr=0, size=RTX_DATA_PACKET_MAX_LENGTH, op='com
                                                size & 0xFF, (size >> 8) & 0xFF, (size >> 16) & 0xFF, (size >> 24) & 0xFF], rx_packet_size=0, timeout=5, no_am_status_check=True, **args)
     addr_i = flash_addr
     while addr_i < flash_addr + size:
-        _, rx_packet = execute_txn(tx_packet=[cmd[op]], tx_packet_size=0, timeout=20, no_am_status_check=True, **args)
+        _, rx_packet = execute_txn(tx_packet=[cmd[op]], tx_packet_size=0, timeout=120, no_am_status_check=True, **args)
         addr_i = rx_packet[2] + (rx_packet[3] << 8) + (rx_packet[4] << 16) + (rx_packet[5] << 24)
         progress = int(100 * (addr_i - flash_addr) / size)
         log.info(f'{progress}%..')
@@ -206,7 +207,7 @@ def system_setup_enable_triger(**args):
     """
         Desc: Enable Triger
     """
-    log.debug(f'Enable triger')
+    log.io(f'Enable triger')
     status, rx_packet = execute_txn(tx_packet=[AM_SERIAL_CMD_WR_ENABLE_TRIGER], **args)
 
 
@@ -214,7 +215,7 @@ def system_setup_disable_triger(**args):
     """
         Desc: Disable Triger
     """
-    log.debug(f'Disable triger')
+    log.info(f'Disable triger')
     status, rx_packet = execute_txn(tx_packet=[AM_SERIAL_CMD_WR_DISABLE_TRIGER], **args)
 
 
@@ -304,16 +305,20 @@ def read_telemetry_regs(**args):
             read 3 32-bit telemetry regs
     """
 
-    cmd = AM_SERIAL_CMD_RD_TELEMETRY_REG
-
+    cmd = AM_SERIAL_CMD_RD_TELEMETRY_REG_0
     status, rx_packet = execute_txn(tx_packet=[cmd], **args)
-
     reg_0 = rx_packet[2] + (rx_packet[3] << 8) + (rx_packet[4] << 16) + (rx_packet[5] << 24)
     reg_1 = rx_packet[6] + (rx_packet[7] << 8) + (rx_packet[8] << 16) + (rx_packet[9] << 24)
     reg_2 = rx_packet[10] + (rx_packet[11] << 8) + (rx_packet[12] << 16) + (rx_packet[13] << 24)
 
-    log.info(f"Read Telemetry regs[2:0]: 0x{reg_2:08X} 0x{reg_1:08X} 0x{reg_0:08X}")
-    return reg_2, reg_1, reg_0
+    cmd = AM_SERIAL_CMD_RD_TELEMETRY_REG_1
+    status, rx_packet = execute_txn(tx_packet=[cmd], **args)
+    reg_3 = rx_packet[2] + (rx_packet[3] << 8) + (rx_packet[4] << 16) + (rx_packet[5] << 24)
+    reg_4 = rx_packet[6] + (rx_packet[7] << 8) + (rx_packet[8] << 16) + (rx_packet[9] << 24)
+    reg_5 = rx_packet[10] + (rx_packet[11] << 8) + (rx_packet[12] << 16) + (rx_packet[13] << 24)
+
+    log.info(f"Read Telemetry regs[5:0]: 0x{reg_5:08X} 0x{reg_4:08X} 0x{reg_3:08X} 0x{reg_2:08X} 0x{reg_1:08X} 0x{reg_0:08X}")
+    return reg_5, reg_4, reg_3, reg_2, reg_1, reg_0
 
 
 def read_mipi_dphy_reg(reg_addr, **args):
@@ -840,6 +845,7 @@ def execute_txn(port_idx=0,
                 return 0, rx_packet
             elif 0 != status:
                 log.error(f'Rx packet size check failed !')
+                assert no_report_error | (0 == status), sprintf_status_error(status, rx_packet)
                 return status, rx_packet
 
             # Check rx packet integrity
@@ -875,8 +881,7 @@ def execute_txn(port_idx=0,
                 log.info('No crc check')
 
             log.debug(f'status: {status}')
-            if not no_report_error and 0 != status:
-                assert False, sprintf_status_error(status, rx_packet[0:15])
+            assert no_report_error | (0 == status), sprintf_status_error(status, rx_packet)
             return status, rx_packet
         else:
             log.debug(f'No rx packet receive')

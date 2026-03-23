@@ -22,7 +22,11 @@ from lib.custom_functions import convert_GSK_volts_to_eu, convert_GFID_volts_to_
 
 
 # from am_serial_util import run_cmd
-from lib.am_serial_ports import open_port, close_port, get_serial_ports, am_serial_compute_crc, sprintf_arr
+from lib.am_crc import am_serial_compute_crc
+from lib.am_format import sprintf_arr
+
+
+from lib.am_serial_ports import open_port, close_port, get_serial_ports
 from lib.am_serial_util import sensor_setup_update_tint, read_firmware_version, read_bb_transmitted, read_am_status, set_uart_baudrate
 from lib.am_serial_util import read_pal_dac_reg, write_pal_dac_reg, read_mipi_dphy_reg, write_mipi_dphy_reg
 from lib.am_serial_util import read_fpga_temperature as read_fpga_temperature_eu, read_sensor_temperature as read_sensor_temperature_eu, read_bba_temperature as read_bba_temperature_eu
@@ -227,7 +231,7 @@ def run_debug(args):
     # read_am_status()
 
     # system_setup_enable_triger(no_am_status_check=True)
-    system_setup_disable_triger(no_am_status_check=True)
+    # system_setup_disable_triger(no_am_status_check=True)
 
 
     # system_setup_raw_image(no_am_status_check=True)

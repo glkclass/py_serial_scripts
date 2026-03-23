@@ -106,14 +106,14 @@ def check_data_integrity(args, data, cfg):
             log.error('Check integrity: Fail. Crc mismatch!!!')
         log.error(f'CRC gold vs CRC rx: 0x{gold_crc:X} vs 0x{rx_crc:X}')
 
-    reg_2, reg_1, reg_0 = read_telemetry_regs(no_am_status_check=True)
+    read_telemetry_regs(no_am_status_check=True)
 
-    # only for config flash
-    if 1 == cfg['flash_idx']:
-        compare_data(args, data, cfg)
+    # no readout
+    # if 1 == cfg['flash_idx']:  # only for config flash
+    #     readout_compare_data(args, data, cfg)
 
 
-def compare_data(args, data, cfg):
+def readout_compare_data(args, data, cfg):
     """Used only for debug since flash data read is not supported"""
     flash_op(flash_idx=cfg['flash_idx'], flash_addr=args.addr, size=len(data), op='copy')  # copy flash data to DDR
     rx_data = receive_data(size=len(data), cfg=cfg, )  # flash data read not supported
@@ -122,6 +122,7 @@ def compare_data(args, data, cfg):
     gold_crc = am_serial_compute_crc(data, crc_size=32)
     rx_crc = am_serial_compute_crc(rx_data, crc_size=32)
     log.info(f'CRC gold: 0x{gold_crc:08X} vs CRC rx data: 0x{rx_crc:08X}')
+    read_telemetry_regs(no_am_status_check=True)
 
     # compare two data buffers
     # for i in range(len(data)):
@@ -231,36 +232,37 @@ def send_sensor_stop_sequence(**args):
 
 def up_config_file(args):
     bin_folder = 'bin'
-    args.file = os.path.join(bin_folder, 'top.bin')
-    # args.file = os.path.join(bin_folder, 'top_cu_release.bin')
-    # args.file = os.path.join(bin_folder, 'top_am_16w_last.bin')
+    # args.file = os.path.join(bin_folder, 'top.bin')
+    args.file = os.path.join(bin_folder, 'top_0_2_0.bin')
     args.flash_idx = 1  # Config
     args.mode = 'w'
+    # args.baudrate_am = _UART_BAUDRATE_1M
 
 
 def up_settings_file(args):
-    # args.file = os.path.join('bin', '24020041_flash_firmware_0.6.0_vtemp_16bit.bin')
-    args.file = os.path.join('..', 'bin', '24020041_flash_firmware_0.7.0_le.bin')
+    args.file = os.path.join('..', 'calibration/bin', '26030008_flash_firmware_0.7.0.bin')
 
     args.flash_idx = 0  # Settings
-    args.addr = 0 * 1024 * 1024
-    args.size = 2 * 1024 * 1024
+    # args.addr = 0 * 1024 * 1024
+    # args.size = 2 * 1024 * 1024
     args.mode = 'w'
 
 
 def down_file(args):
     bin_folder = 'bin'
-    args.file = os.path.join(bin_folder, 'top_download.bin')
+    args.file = os.path.join(bin_folder, 'readout_file.bin')
     args.addr = 0 * 1024 * 1024
-    args.size = 2 * 1024 * 1024
-    args.flash_idx = 1  # Config
+    args.size = 1 * 1024 * 1024
+    args.flash_idx = 0  # Config
     args.mode = 'r'
 
 
 def run_debug(args):
     log.info("Run AVV_DEBUG")
-    up_config_file(args)
-    # up_settings_file(args)
+    # down_file(args)
+
+    # up_config_file(args)
+    up_settings_file(args)
 
     args.port = "/dev/ttyUSB0"
     # args.baudrate_host = _UART_BAUDRATE_100K
