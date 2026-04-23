@@ -230,49 +230,61 @@ def send_sensor_stop_sequence(**args):
     sensor_setup_update_tint(0, **args)
 
 
-def up_config_file(args):
+def up_cu_config_file(args, cfg, ver=None):
     bin_folder = 'bin'
-    # args.file = os.path.join(bin_folder, 'top.bin')
-    args.file = os.path.join(bin_folder, 'top_0_2_0.bin')
-    args.flash_idx = 1  # Config
+    args.file = os.path.join(bin_folder, f'oct640_cu_top{ver}.bin')
+    cfg['flash_idx'] = 1  # Config
     args.mode = 'w'
-    # args.baudrate_am = _UART_BAUDRATE_1M
+    check_for_dumm(args.file, cfg)
+    upload_file_to_flash(args, cfg)
 
 
-def up_settings_file(args):
-    args.file = os.path.join('..', 'calibration/bin', '26030008_flash_firmware_0.7.0.bin')
-
-    args.flash_idx = 0  # Settings
-    # args.addr = 0 * 1024 * 1024
-    # args.size = 2 * 1024 * 1024
+def up_am_config_file(args, cfg, name):
+    bin_folder = 'bin'
+    args.file = os.path.join(bin_folder, name)
+    cfg['flash_idx'] = 1  # Config
     args.mode = 'w'
+    check_for_dumm(args.file, cfg)
+    upload_file_to_flash(args, cfg)
 
 
-def down_file(args):
+def up_settings_file(args, cfg):
+    args.file = os.path.join('..', 'calibration/bin', '24020031_flash_firmware_0.7.0.bin')
+    cfg['flash_idx'] = 0  # Settings
+    args.addr = 2 * 1024 * 1024
+    args.size = 2 * 1024 * 1024
+    args.mode = 'w'
+    check_for_dumm(args.file, cfg)
+    upload_file_to_flash(args, cfg)
+
+
+def down_file(args, cfg):
     bin_folder = 'bin'
     args.file = os.path.join(bin_folder, 'readout_file.bin')
     args.addr = 0 * 1024 * 1024
     args.size = 1 * 1024 * 1024
-    args.flash_idx = 0  # Config
+    cfg['flash_idx'] = 0  # Config
     args.mode = 'r'
+    check_for_dumm(args.file, cfg, 'r')
+    download_file_from_flash(args, cfg)
 
 
-def run_debug(args):
-    log.info("Run AVV_DEBUG")
-    # down_file(args)
+def run_debug(args, cfg):
+    #
+    # down_file(args, cfg)
 
-    # up_config_file(args)
-    up_settings_file(args)
+    #
+    # up_cu_config_file(args, cfg, "_0_2_0")
+    # up_cu_config_file(args, cfg, "")
+    # up_am_config_file(args, cfg, 'oct640_am_top_0_15_0.bin')
 
-    args.port = "/dev/ttyUSB0"
-    # args.baudrate_host = _UART_BAUDRATE_100K
-    # args.baudrate_host = _UART_BAUDRATE_1M
-    # args.baudrate_am = _UART_BAUDRATE_1M
-
+    #
+    up_settings_file(args, cfg)
 
 
 class CustomArgumentFormatter(argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter):
     pass
+
 
 if __name__ == "__main__":
 
@@ -321,8 +333,8 @@ How to use.
 
                                      epilog=use_cases)
 
-    parser.add_argument('-m', '--mode', type=str, choices=['w', 'r', 'test'], help="""
-Work mode: 'w' - write file to AM device flash; 'test' - 'read flash status register' quick test.""", default='w')
+    parser.add_argument('-m', '--mode', type=str, choices=['w', 'r', 'test', 'debug'], help="""
+Work mode: 'w' - write file to AM device flash; 'test' - 'read flash status register' quick test; 'debug' - run debug func""", default='w')
     parser.add_argument('-b_am', '--baudrate_am', type=int, choices=[_UART_BAUDRATE_100K, _UART_BAUDRATE_1M], help="AM device has given baudrate setup", default=_UART_BAUDRATE_100K)
     parser.add_argument('-b_h', '--baudrate_host', type=int, choices=[_UART_BAUDRATE_100K, _UART_BAUDRATE_1M], help="Use given baudrate for communication with AM device", default=_UART_BAUDRATE_1M)
     parser.add_argument('-fi', '--flash_idx', type=int, choices=[0, 1], help="Index of flash to communicate: 0: Settings flash, 1: Config flash", default=0)
@@ -336,27 +348,28 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
 
     # Used for Sublime debug
     if os.environ.get('AVV_DEBUG', None) is not None:
-        run_debug(args)
+        args.mode = 'debug'
 
     # setup global config
     cfg = {'flash_idx': args.flash_idx, 'spi_bus': 4, 'flash_name': ['Settings', 'Config']}
+    # args.baudrate_am = _UART_BAUDRATE_1M
 
     # establish connection
     if args.baudrate_am == args.baudrate_host:
         open_port(port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_host)
-        am_establish_connection(print_log_disable=True)  # should be called at the start
-        send_sensor_stop_sequence(no_am_status_check=True)
-        system_setup_disable_calib_update_mode(no_am_status_check=True)
+        am_establish_connection(no_rx_cmd_check=True, no_am_status_check=True, print_log_disable=True)  # should be called at the start
+        send_sensor_stop_sequence(no_rx_cmd_check=True, no_am_status_check=True)
+        system_setup_disable_calib_update_mode(no_rx_cmd_check=True, no_am_status_check=True)
     else:
         open_port(port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_am)
-        am_establish_connection(print_log_disable=True)  # should be called at the start
-        send_sensor_stop_sequence(no_am_status_check=True)
-        system_setup_disable_calib_update_mode(no_am_status_check=True)
+        am_establish_connection(no_rx_cmd_check=True, no_am_status_check=True, print_log_disable=True)  # should be called at the start
+        send_sensor_stop_sequence(no_rx_cmd_check=True, no_am_status_check=True)
+        system_setup_disable_calib_update_mode(no_rx_cmd_check=True, no_am_status_check=True)
         set_uart_baudrate(args.baudrate_host, no_am_status_check=True)
         close_port()
         open_port(port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_host)
         time.sleep(3)
-        am_establish_connection(print_log_disable=True)  # should be called at the start
+        am_establish_connection(no_am_status_check=True, print_log_disable=True)  # should be called at the start
 
     read_temp()
 
@@ -370,6 +383,8 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
         download_file_from_flash(args, cfg)
     elif 'test' == args.mode:
         log.info(f'Firmware version: {read_firmware_version(no_am_status_check=False)[1]}')
-
+    elif 'debug' == args.mode:
+        log.info(f'Run debug func')
+        run_debug(args, cfg)
 
     close_port()

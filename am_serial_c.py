@@ -220,7 +220,7 @@ def run_debug(args):
     open_port_100k(args.port)
     # open_port_1m(args.port)
 
-    am_establish_connection(print_log_disable=True)
+    am_establish_connection(print_log_disable=True, no_am_status_check=True)
     system_setup_disable_calib_update_mode(no_am_status_check=True)
 
     read_temp()

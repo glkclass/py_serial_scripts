@@ -134,8 +134,8 @@ log = logging.getLogger(__name__)
 
 
 def sprintf_status_error(status, rx_packet):
-    return f"""Handshake error: b{status:04b}. Failed `feedback packet length`({TXN_LENGTH_STATUS_ERRROR_MASK})\
-/ `returned first CMD byte`({TXN_CMD_STATUS_ERRROR_MASK}) / `returned AM status`({TXN_AM_STATUS_ERRROR_MASK}) / `crc`({TXN_CRC_STATUS_ERRROR_MASK}). : {sprintf_arr(rx_packet)}"""
+    return f"""Handshake error: b{status:04b}. Failed `feedback packet length`({TXN_LENGTH_STATUS_ERRROR_MASK:04b})\
+/ `returned first CMD byte`({TXN_CMD_STATUS_ERRROR_MASK:04b}) / `returned AM status`({TXN_AM_STATUS_ERRROR_MASK:04b}) / `crc`({TXN_CRC_STATUS_ERRROR_MASK:04b}). : {sprintf_arr(rx_packet)}"""
 
 
 def flash_op(flash_idx=0, flash_addr=0, size=RTX_DATA_PACKET_MAX_LENGTH, op='compute_crc', **args):
@@ -415,7 +415,7 @@ def am_establish_connection(print_log_disable=True, **args):
             time.sleep(5)
 
         cleanup_port_buffer()
-        status, _ = read_am_status(no_am_status_check=True, no_report_error=True, **args)
+        status, _ = read_am_status(no_report_error=True, **args)
         if 0 == status:
             log.info('Connection established.')
             break
@@ -880,7 +880,7 @@ def execute_txn(port_idx=0,
             elif 0 == rx_crc_size:
                 log.info('No crc check')
 
-            log.debug(f'status: {status}')
+            log.debug(f'{status=:04b}')
             assert no_report_error | (0 == status), sprintf_status_error(status, rx_packet)
             return status, rx_packet
         else:
