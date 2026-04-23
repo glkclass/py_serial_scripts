@@ -138,11 +138,11 @@ def sprintf_status_error(status, rx_packet):
 / `returned first CMD byte`({TXN_CMD_STATUS_ERRROR_MASK:04b}) / `returned AM status`({TXN_AM_STATUS_ERRROR_MASK:04b}) / `crc`({TXN_CRC_STATUS_ERRROR_MASK:04b}). : {sprintf_arr(rx_packet)}"""
 
 
-def flash_op(flash_idx=0, flash_addr=0, size=RTX_DATA_PACKET_MAX_LENGTH, op='compute_crc', **args):
+def flash_op(flash_type='Settings', flash_addr=0, size=RTX_DATA_PACKET_MAX_LENGTH, op='compute_crc', **args):
     """
         Desc: Write given number of bytes from DDR RAM to flash memory given address
         Args:
-            flash_idx: 0 - Settings flash, 1 - Config flash
+            flash_type: 0 - Settings flash, 1 - Config flash
             flash_addr: staring flash address to write
             size: number of bytes to write. Should be uploaded in advance.
             op: 'compute_crc', 'erase', 'program', 'copy'
@@ -150,7 +150,7 @@ def flash_op(flash_idx=0, flash_addr=0, size=RTX_DATA_PACKET_MAX_LENGTH, op='com
         Ret: status
     """
     assert op in ['compute_crc', 'erase', 'program', 'copy'], f'Wrong op: {op} !'
-    assert flash_idx in [0, 1], f"Wrong flash idx: {flash_idx} !"
+    assert flash_type in ['Settings', 'Config'], f"Wrong flash type: {flash_type} !"
     assert 0 == (flash_addr % FLASH_PAGE_SIZE), f"Flash address: 0x{flash_addr:0X} should be multiple of flash page size: {FLASH_PAGE_SIZE} !"
     assert 0 == (size % FLASH_PAGE_SIZE), f"Size: 0x{size:0X} should be multiple of flash page size: {FLASH_PAGE_SIZE} !"
     if 'erase' == op:
@@ -158,14 +158,15 @@ def flash_op(flash_idx=0, flash_addr=0, size=RTX_DATA_PACKET_MAX_LENGTH, op='com
         assert 0 == (size % FLASH_SECTOR_SIZE), f"Erase size: 0x{size:0X} should be multiple of sector size: {FLASH_SECTOR_SIZE} !"
     assert size > 0, f'Too small size for work: {size}'
 
-    max_size = SETTINGS_FLASH_SIZE if 0 == flash_idx else CONFIG_FLASH_SIZE
-    assert flash_addr + size <= max_size, f"Too much data:{size} for flash idx: {flash_idx} addr: {flash_addr:08X}!"
+    max_size = SETTINGS_FLASH_SIZE if 'Settings' == flash_type else CONFIG_FLASH_SIZE
+    assert flash_addr + size <= max_size, f"Too much data:{size} for flash type: {flash_type} addr: {flash_addr:08X}!"
 
     op_desc = {'compute_crc': 'Compute flash data CRC', 'erase': 'Erase flash', 'program': 'Program flash', 'copy': 'Copy flash data to DDR. May be not supported!!!'}
     cmd = {'compute_crc': AM_SERIAL_CMD_RD_FLASH_CRC, 'erase': AM_SERIAL_CMD_WR_FLASH_SECTOR_ERASE, 'program': AM_SERIAL_CMD_WR_FLASH_PROGRAM, 'copy': AM_SERIAL_CMD_WR_FLASH_COPY}
 
-    log.info(f'{op_desc[op]}. Flash idx: {flash_idx}, addr: 0x{flash_addr:08X}, data size: {size}')
+    log.info(f'{op_desc[op]}. Flash type: {flash_type}, addr: 0x{flash_addr:08X}, data size: {size}')
 
+    flash_idx = 0 if 'Settings' == flash_type else 1
     status, rx_packet = execute_txn(tx_packet=[cmd[op], flash_idx,
                                                flash_addr & 0xFF, (flash_addr >> 8) & 0xFF, (flash_addr >> 16) & 0xFF, (flash_addr >> 24) & 0xFF,
                                                size & 0xFF, (size >> 8) & 0xFF, (size >> 16) & 0xFF, (size >> 24) & 0xFF], rx_packet_size=0, timeout=5, no_am_status_check=True, **args)
@@ -186,17 +187,18 @@ def flash_op(flash_idx=0, flash_addr=0, size=RTX_DATA_PACKET_MAX_LENGTH, op='com
             return None
 
 
-def flash_bulk_erase(flash_idx=0, **args):
+def flash_bulk_erase(flash_type='Settings', **args):
     """
         Desc: Erase whole flash memory
         Args:
-            flash_idx: 0 - Settings flash, 1 - Config flash
+            flash_type: 0 - Settings flash, 1 - Config flash
             **args: pass through
         Ret: status
     """
-    assert flash_idx in [0, 1], f"Wrong flash idx: {flash_idx}!"
-    log.debug(f'Bulk erase flash idx: {flash_idx}')
+    assert flash_type in ['Settings', 'Config'], f"Wrong flash type: {flash_type}!"
+    log.debug(f'Bulk erase flash type: {flash_type}')
 
+    flash_idx = 0 if 'Settings' == flash_type else 1
     status, rx_packet = execute_txn(tx_packet=[AM_SERIAL_CMD_WR_FLASH_SECTOR_ERASE, flash_idx], **args)
 
     log.info('..Done')

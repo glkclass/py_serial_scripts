@@ -69,12 +69,12 @@ def check_for_dumm(file_name, cfg, mode='w'):
     assert isinstance(file_name, str), f'Unacceptable file name(<{file_name}>) type({type(file_name)}): Should be \'string\'!'
     if 'w' == mode:
         assert os.path.exists(file_name), f'File: \'{file_name}\' doesn\'t exist'
-    assert cfg['flash_idx'] in [0, 1], f"Wrong flash idx: {cfg['flash_idx']}"
+    assert cfg['flash_type'] in ['Settings', 'Config'], f"Wrong flash type: {cfg['flash_type']}"
 
 
 def upload_data(data=[], cfg={}):
     data_size = len(data)
-    log.info(f'Uploading {data_size} bytes to AM')
+    log.info(f'Uploading {data_size} bytes to AM/CU')
     n_chunk = data_size / DATA_CHUNK
     n_chunk_i = int(n_chunk / 64)
     i = 0
@@ -95,7 +95,7 @@ def check_data_integrity(args, data, cfg):
     log.info(f'Check data integrity')
 
     # Check crc
-    rx_crc = flash_op(flash_idx=cfg['flash_idx'], flash_addr=args.addr, size=len(data), op='compute_crc')  # read flash data crc
+    rx_crc = flash_op(flash_type=cfg['flash_type'], flash_addr=args.addr, size=len(data), op='compute_crc')  # read flash data crc
     log.info('Compute gold data crc')
     gold_crc = am_serial_compute_crc(packet=data, crc_size=32, verbose=True)
     if gold_crc == rx_crc:
@@ -109,13 +109,13 @@ def check_data_integrity(args, data, cfg):
     read_telemetry_regs(no_am_status_check=True)
 
     # no readout
-    # if 1 == cfg['flash_idx']:  # only for config flash
+    # if 'Config' == cfg['flash_type']:  # only for config flash
     #     readout_compare_data(args, data, cfg)
 
 
 def readout_compare_data(args, data, cfg):
     """Used only for debug since flash data read is not supported"""
-    flash_op(flash_idx=cfg['flash_idx'], flash_addr=args.addr, size=len(data), op='copy')  # copy flash data to DDR
+    flash_op(flash_type=cfg['flash_type'], flash_addr=args.addr, size=len(data), op='copy')  # copy flash data to DDR
     rx_data = receive_data(size=len(data), cfg=cfg, )  # flash data read not supported
 
     log.info(f'Compute crc ..')
@@ -173,13 +173,13 @@ def upload_file_to_flash(args, cfg={}):
         data_size = len(data)
 
     assert args.addr >= 0 and 0 == (args.addr % FLASH_SECTOR_SIZE), f'Unaligned starting address: 0x{args.addr:08X} for erasing! Only {int(FLASH_SECTOR_SIZE / SIZEOF_KB)}KB-aligned addresses are accepted!'
-    if 0 == cfg['flash_idx']:
+    if 'Settings' == cfg['flash_type']:
         assert (data_size + args.addr) <= SETTINGS_FLASH_SIZE, f"Too much data: {data_size} B to upload to flash of size: {SETTINGS_FLASH_SIZE} B starting from address: {args.addr}"
-    if 1 == cfg['flash_idx']:
+    if 'Config' == cfg['flash_type']:
         assert (data_size + args.addr) <= CONFIG_FLASH_SIZE, f"Too much data: {data_size} B to upload to flash of size: {CONFIG_FLASH_SIZE} B starting from address: {args.addr}"
 
     log.info(f"Write:")
-    log.info(f"    flash: {cfg['flash_name'][cfg['flash_idx']]}")
+    log.info(f"    flash: {cfg['flash_type']}")
     log.info(f"    file: \'{args.file}\'")
     log.info(f"    size: {data_size}")
     log.info(f"    addr: 0x{args.addr:08X}")
@@ -189,8 +189,8 @@ def upload_file_to_flash(args, cfg={}):
     t_start = time.time()
 
     upload_data(data, cfg=cfg)
-    flash_op(flash_idx=cfg['flash_idx'], flash_addr=args.addr, size=data_size, op='erase')
-    flash_op(flash_idx=cfg['flash_idx'], flash_addr=args.addr, size=data_size, op='program')
+    flash_op(flash_type=cfg['flash_type'], flash_addr=args.addr, size=data_size, op='erase')
+    flash_op(flash_type=cfg['flash_type'], flash_addr=args.addr, size=data_size, op='program')
     check_data_integrity(args, data, cfg)
 
     duration = round(time.time() - t_start)
@@ -208,7 +208,7 @@ def download_file_from_flash(args, cfg={}):
     assert args.addr >= 0 and 0 == (args.addr % FLASH_PAGE_SIZE), f'Unaligned starting address: 0x{args.addr:08X} for reading! Only {int(FLASH_PAGE_SIZE / SIZEOF_KB)}KB-aligned addresses are accepted!'
 
     log.info(f"Read:")
-    log.info(f"    flash: {cfg['flash_name'][cfg['flash_idx']]}")
+    log.info(f"    flash: {cfg['flash_type']}")
     log.info(f"    file: \'{file_name}\'")
     log.info(f"    size: {size}")
     log.info(f"    addr: 0x{args.addr:08X}")
@@ -216,7 +216,7 @@ def download_file_from_flash(args, cfg={}):
     log.info(f"    baudrate: {args.baudrate_host}")
 
     t_start = time.time()
-    flash_op(flash_idx=cfg['flash_idx'], flash_addr=args.addr, size=size, op='copy')  # copy flash data to DDR
+    flash_op(flash_type=cfg['flash_type'], flash_addr=args.addr, size=size, op='copy')  # copy flash data to DDR
     rx_data = receive_data(size=size, cfg=cfg)  # flash data read not supported
     log.info(f'Store {len(rx_data)} bytes received from AM to {file_name}.')
     with open(file_name, mode='wb') as fle:
@@ -230,10 +230,31 @@ def send_sensor_stop_sequence(**args):
     sensor_setup_update_tint(0, **args)
 
 
+def down_file(args, cfg):
+    bin_folder = 'bin'
+    args.file = os.path.join(bin_folder, 'readout_file.bin')
+    args.addr = 0 * 1024 * 1024
+    args.size = 1 * 1024 * 1024
+    cfg['flash_type'] = 'Settings'  # Config
+    args.mode = 'r'
+    check_for_dumm(args.file, cfg, 'r')
+    download_file_from_flash(args, cfg)
+
+
+def up_settings_file(args, cfg):
+    args.file = os.path.join('..', 'calibration/bin', '24020031_flash_firmware_0.7.0.bin')
+    cfg['flash_type'] = 'Settings'  # Settings
+    # args.addr = 0* 1024 * 1024
+    # args.size = 2 * 1024 * 1024
+    args.mode = 'w'
+    check_for_dumm(args.file, cfg)
+    upload_file_to_flash(args, cfg)
+
+
 def up_cu_config_file(args, cfg, ver=None):
     bin_folder = 'bin'
     args.file = os.path.join(bin_folder, f'oct640_cu_top{ver}.bin')
-    cfg['flash_idx'] = 1  # Config
+    cfg['flash_type'] = 'Config'
     args.mode = 'w'
     check_for_dumm(args.file, cfg)
     upload_file_to_flash(args, cfg)
@@ -242,31 +263,10 @@ def up_cu_config_file(args, cfg, ver=None):
 def up_am_config_file(args, cfg, name):
     bin_folder = 'bin'
     args.file = os.path.join(bin_folder, name)
-    cfg['flash_idx'] = 1  # Config
+    cfg['flash_type'] = 'Config'
     args.mode = 'w'
     check_for_dumm(args.file, cfg)
     upload_file_to_flash(args, cfg)
-
-
-def up_settings_file(args, cfg):
-    args.file = os.path.join('..', 'calibration/bin', '24020031_flash_firmware_0.7.0.bin')
-    cfg['flash_idx'] = 0  # Settings
-    args.addr = 2 * 1024 * 1024
-    args.size = 2 * 1024 * 1024
-    args.mode = 'w'
-    check_for_dumm(args.file, cfg)
-    upload_file_to_flash(args, cfg)
-
-
-def down_file(args, cfg):
-    bin_folder = 'bin'
-    args.file = os.path.join(bin_folder, 'readout_file.bin')
-    args.addr = 0 * 1024 * 1024
-    args.size = 1 * 1024 * 1024
-    cfg['flash_idx'] = 0  # Config
-    args.mode = 'r'
-    check_for_dumm(args.file, cfg, 'r')
-    download_file_from_flash(args, cfg)
 
 
 def run_debug(args, cfg):
@@ -274,12 +274,12 @@ def run_debug(args, cfg):
     # down_file(args, cfg)
 
     #
-    # up_cu_config_file(args, cfg, "_0_2_0")
+    up_cu_config_file(args, cfg, "_0_2_0")
     # up_cu_config_file(args, cfg, "")
     # up_am_config_file(args, cfg, 'oct640_am_top_0_15_0.bin')
 
     #
-    up_settings_file(args, cfg)
+    # up_settings_file(args, cfg)
 
 
 class CustomArgumentFormatter(argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter):
@@ -302,19 +302,19 @@ How to use.
     Case 1. 
         Write file to AM device Configuration flash using given uart 'port', 'file' and uart high-speed baudrate: 806400. Should take ~ 1 min for full size firmware image (less than 2MB).
         
-        < python3 {os.path.basename(__file__)} -p {_UART_PORT_ID} -fi 1 -f path_to_file >
+        < python3 {os.path.basename(__file__)} -p {_UART_PORT_ID} -ft Config -f path_to_file >
 
     
     Case 2. 
         Write file to AM device Settings flash using given uart 'port', 'file' and uart high-speed baudrate: 806400. Should take ~ 40 mins for full size 64MB file.
         
-        < python3 {os.path.basename(__file__)} -p /dev/ttyUSB1 -fi 0 -f path_to_file >
+        < python3 {os.path.basename(__file__)} -p /dev/ttyUSB1 -ft Settings -f path_to_file >
     
     
     Case 3.
         Write file to AM device Configuration flash using given uart 'port', 'file' and uart low-speed baudrate: 115200. Should take ~10 mins for full size firmware image (less than 2MB).
         
-        < python3 {os.path.basename(__file__)} -p /dev/ttyUSB2 -fi 1 -b_h 115200 -f path_2_file >
+        < python3 {os.path.basename(__file__)} -p /dev/ttyUSB2 -ft Config -b_h 115200 -f path_2_file >
 
     
     Case 4.
@@ -322,7 +322,7 @@ How to use.
         Can be used if the first write try was failed due to some reasons but script managed to change AM device baudrate from 115200 (default low-speed AM device setup) to 806400 (high-speed setup).
         In such a case we don't need to send command to increase AM device baudrate untill 'Power Off'. After 'Power Off' AM device reverts low-speed default setup: 115200.
         
-        < python3 {os.path.basename(__file__)} -p /dev/ttyUSB3 -fi 1 -b_am 806400 -f path_2_file >
+        < python3 {os.path.basename(__file__)} -p /dev/ttyUSB3 -ft Config -b_am 806400 -f path_2_file >
     """ 
 
 
@@ -337,7 +337,7 @@ How to use.
 Work mode: 'w' - write file to AM device flash; 'test' - 'read flash status register' quick test; 'debug' - run debug func""", default='w')
     parser.add_argument('-b_am', '--baudrate_am', type=int, choices=[_UART_BAUDRATE_100K, _UART_BAUDRATE_1M], help="AM device has given baudrate setup", default=_UART_BAUDRATE_100K)
     parser.add_argument('-b_h', '--baudrate_host', type=int, choices=[_UART_BAUDRATE_100K, _UART_BAUDRATE_1M], help="Use given baudrate for communication with AM device", default=_UART_BAUDRATE_1M)
-    parser.add_argument('-fi', '--flash_idx', type=int, choices=[0, 1], help="Index of flash to communicate: 0: Settings flash, 1: Config flash", default=0)
+    parser.add_argument('-ft', '--flash_type', type=str, choices=['Settings', "Config"], help="Type of flash to communicate: Settings or Config flash", default='Settings')
     parser.add_argument('-f', '--file', type=str, help="Path to binary file to read data from")
     parser.add_argument('-a', '--addr', type=int, help="Starting flash address for data to write.", default=0)
     parser.add_argument('-s', '--size', type=int, help="Size of data to be written in bytes. If 0 - size of file will be used", default=0)
@@ -351,7 +351,7 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
         args.mode = 'debug'
 
     # setup global config
-    cfg = {'flash_idx': args.flash_idx, 'spi_bus': 4, 'flash_name': ['Settings', 'Config']}
+    cfg = {'flash_type': args.flash_type, 'spi_bus': 4}
     # args.baudrate_am = _UART_BAUDRATE_1M
 
     # establish connection
