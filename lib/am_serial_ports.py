@@ -41,18 +41,17 @@ def get_serial_ports():
     return _ports
 
 
-def open_port(port_id, port_type, port_idx=0, **args):
-    log.info(f'Open port idx:{port_idx}')
-    assert open(port_id=port_id, port_type=port_type, port_idx=port_idx, **args) is not None, f'Can`t open {port_type} port {port_id}'
-    log.info(f'Port idx {port_idx}: {_ports[port_idx]}')
+def open_port(port_id, port_type, **args):
+    assert open(port_id=port_id, port_type=port_type, **args) is not None, f'Can`t open {port_type} port {port_id}'
+    log.info(f'Opened port: {port_id}')
 
 
-def close_port(port_idx=0):
-    log.info(f'Close port idx:{port_idx}')
-    close(port_idx=port_idx)
+def close_port(port_id):
+    close(port_id=port_id)
+    log.info(f'Closed port: {port_id}')
 
 
-def open(port_id, port_type, port_idx=0, **args):
+def open(port_id, port_type, **args):
     global _ports
     assert port_type in _PORTS_SUPPORTED, 'Not supported port type!!!'
 
@@ -72,7 +71,7 @@ def open(port_id, port_type, port_idx=0, **args):
             log.info(f'Port "{port.name}, baudrate: {baudrate}" is opened')
         port.reset_input_buffer()
         port.reset_output_buffer()
-        _ports[port_idx] = {'type': port_type, 'handle': port, 'id': port_id}
+        _ports[port_id] = {'type': port_type, 'handle': port, 'id': port_id}
         return port
     # Not used for now
     # elif _IIC_PORT_TYPE == port_type:
@@ -84,43 +83,50 @@ def open(port_id, port_type, port_idx=0, **args):
     #         return None
     #     log.debug(f'IIC port "{port_id}" is opened')
     #     iic_device_addr = args.get('iic_device_addr', _IIC_DEVICE_ADDR)
-    #     _ports[port_idx] = {'type': port_type, 'handle': port, 'id': port_id, 'iic_device_addr': iic_device_addr}
+    #     _ports[port_id] = {'type': port_type, 'handle': port, 'id': port_id, 'iic_device_addr': iic_device_addr}
     #     return port
 
 
-def close(port_idx=0):
+def close(port_id):
     global _ports
-    port = _ports.get(port_idx, {'handle': None})
-    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with index {port_idx} in {_ports}'
+    port = _ports.get(port_id, {'handle': None})
+    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with index {port_id} in {_ports}'
     if port['type'] in (_UART_PORT_TYPE, _CDC_PORT_TYPE):
         name = port['handle'].name
-        if port['handle'].isOpen():
+        if port['handle'].is_open:
             port['handle'].close()
-            log.debug(f'Port idx: "{port_idx}" name : "{name}" is closed')
+            log.debug(f'Port: "{port_id}" name : "{name}" is closed')
         else:
-            log.debug(f'Port idx: "{port_idx}" name : "{name}" is already closed')
+            log.debug(f'Port: "{port_id}" name : "{name}" is already closed')
     # Not used for now
     # elif _IIC_PORT_TYPE == port['type']:
     #     port['handle'].close()
     #     log.debug(f"IIC port '{port['id']}' is closed")
-    del _ports[port_idx]
+    del _ports[port_id]
 
 
-def cleanup_port_buffer(port_idx=0):
+def cleanup_port_buffer(port_id):
     global _ports
-    port = _ports.get(port_idx, {'handle': None})
-    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with index {port_idx} in {_ports}'
-    log.debug(f'Cleanup port idx:{port_idx} input buffer')
+    port = _ports.get(port_id, {'handle': None})
+    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with index {port_id} in {_ports}'
+    log.debug(f'Cleanup port idx:{port_id} input buffer')
     if port['handle'].in_waiting > 0:
         log.info(f"Cleanup buffer: {port['handle'].in_waiting} bytes")
         port['handle'].read(port['handle'].in_waiting)
 
 
+def set_port_baudrate(port_id, baudrate):
+    port = get_serial_ports().get(port_id, {'handle': None})
+    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with index {port_id} in {_ports}'
+    assert isinstance(baudrate, (int)), f'Baudrate: {baudrate} should be int !!!'
+    port['handle'].baudrate = baudrate
+    log.info(f"Set baudrate: {baudrate} for port: {port['handle'].name}")
 
-def send_packet(packet, port_idx=0, **args):
+
+def send_packet(port_id, packet, **args):
     global _ports
-    port = _ports.get(port_idx, {'handle': None})
-    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with such index: {port_idx} in {_ports}'
+    port = _ports.get(port_id, {'handle': None})
+    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with such index: {port_id} in {_ports}'
     foo = bytes(packet)
     log.debug(f"Send packet: {to_hex(packet)} of length {len(packet)}")
     if port['type'] in (_UART_PORT_TYPE, _CDC_PORT_TYPE):
@@ -132,10 +138,10 @@ def send_packet(packet, port_idx=0, **args):
         assert False, f"Unrecognized {port['type']} !!!"
 
 
-def recieve_packet(n_byte, port_idx=0, timeout=_UART_TIMEOUT, no_rx_packet_size_check=False):
+def recieve_packet(port_id, n_byte, timeout=_UART_TIMEOUT, no_rx_packet_size_check=False, no_report_error=False):
     global _ports
-    port = _ports.get(port_idx, {'handle': None})
-    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with such index: {port_idx}'
+    port = _ports.get(port_id, {'handle': None})
+    assert isinstance(port['handle'], (Serial)), f'Seems no opened serial port with such index: {port_id}'
     assert isinstance(n_byte, int)
     if port['type'] in (_UART_PORT_TYPE, _CDC_PORT_TYPE):
         port['handle'].timeout = timeout
@@ -145,8 +151,9 @@ def recieve_packet(n_byte, port_idx=0, timeout=_UART_TIMEOUT, no_rx_packet_size_
     packet = [item for item in foo]
 
     if not no_rx_packet_size_check and len(packet) != n_byte:
-        log.error(f'Rx packet size mismatch: {n_byte} vs {len(packet)} for {to_hex(packet)} !')
         status = 1
+        if not no_report_error:
+            log.error(f'Rx packet size mismatch: {n_byte} vs {len(packet)} for {to_hex(packet)} !')
     else:
         status = 0
 
@@ -163,27 +170,27 @@ if __name__ == "__main__":
 
 # Not used for now
 
-# def set_iic_device_addr(iic_device_addr, port_idx=0):
-#     port = _ports.get(port_idx, {'handle': None})
-#     assert isinstance(port['handle'], SMBus), f'Seems no opened iic port with index {port_idx} in {_ports}'
+# def set_iic_device_addr(iic_device_addr, port_id=0):
+#     port = _ports.get(port_id, {'handle': None})
+#     assert isinstance(port['handle'], SMBus), f'Seems no opened iic port with index {port_id} in {_ports}'
 #     port['iic_device_addr'] = iic_device_addr
 
 
-# def send_recieve_packet(tx_packet, n_rx_bytes, port_idx=0, **args):
+# def send_recieve_packet(tx_packet, n_rx_bytes, port_id=0, **args):
 #     """
 #         Desc:
 #             send complex IIC transaction: 'write n bytes' then 'read m bytes'
 #         Args:
 #             tx_packet: packet to send
 #             n_rx_bytes: num of bytes to recieve
-#             port_idx: Port index
+#             port_id: Port id
 #             args[iic_device_addr]: IIC device address. If omitted a default value is used.
 #         Ret:
 #             Read data: `n_rx_bytes` bytes
 #     """
-#     port = _ports.get(port_idx, {'type': None})
+#     port = _ports.get(port_id, {'type': None})
 #     assert port['type'] == _IIC_PORT_TYPE, f"Wrong port type: {port['type']}. Only iic ports support such transaction type!"
-#     assert isinstance(port['handle'], SMBus), f'Seems no opened iic port with such index: {port_idx}'
+#     assert isinstance(port['handle'], SMBus), f'Seems no opened iic port with such index: {port_id}'
 #     assert isinstance(tx_packet, (list, tuple))
 #     assert len(tx_packet) > 0, f'Empty packet to send: {tx_packet} !'
 #     assert n_rx_bytes > 0, f'Wrong rx_packet size: {n_rx_bytes} !'

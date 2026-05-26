@@ -6,8 +6,8 @@ import time
 from pathlib import Path
 
 from lib.am_crc import am_serial_compute_crc
-from lib.am_serial_ports import close_port, open_port
-from lib.am_serial_util import (
+from lib.am_serial_ports import close_port, open_port, set_port_baudrate
+from lib.am_const import (
     _UART_BAUDRATE_1M,
     _UART_BAUDRATE_100K,
     _UART_PORT_ID,
@@ -17,7 +17,9 @@ from lib.am_serial_util import (
     FLASH_SECTOR_SIZE,
     RTX_DATA_PACKET_MAX_LENGTH,
     SETTINGS_FLASH_SIZE,
-    SIZEOF_KB,
+    SIZEOF_KB)
+
+from lib.am_serial_util import (
     am_establish_connection,
     flash_op,
     read_firmware_version,
@@ -25,7 +27,7 @@ from lib.am_serial_util import (
     receive_data_packet,
     send_data_packet,
     sensor_setup_update_tint,
-    set_uart_baudrate,
+    set_oct_uart_baudrate,
     system_setup_disable_calib_update_mode,
     system_setup_enable_calib_update_mode,
     system_setup_enable_print_log_mode,
@@ -38,19 +40,18 @@ from lib.custom_functions import convert_fpgaTemp_EUtoC
 DATA_CHUNK = RTX_DATA_PACKET_MAX_LENGTH
 
 
-_LOG_LEVEL_INFO = logging.INFO
-_LOG_LEVEL_DEBUG = logging.DEBUG
-
 logging.basicConfig(
     level=logging.DEBUG,
-    format="%(asctime)s %(levelname)s : %(message)-128s : %(filename)s, %(lineno)d",
-    datefmt="%Y/%m/%d %H:%M:%S",
+    style="{",
+    format="{asctime} {levelname:7} | {message} | {pathname}, {lineno}",
+    datefmt="%H:%M:%S",
 )
-logging.getLogger("lib.am_serial_ports").setLevel(_LOG_LEVEL_INFO)
-logging.getLogger("lib.am_serial_util").setLevel(_LOG_LEVEL_INFO)
+
+logging.getLogger("lib.am_serial_ports").setLevel(logging.INFO)
+logging.getLogger("lib.am_serial_util").setLevel(logging.INFO)
 
 log = logging.getLogger(__name__)
-log.setLevel(_LOG_LEVEL_INFO)
+log.setLevel(logging.INFO)
 
 
 def convert_bba_temp(bba_temp_eu):
@@ -59,44 +60,44 @@ def convert_bba_temp(bba_temp_eu):
     return temp
 
 
-def read_bba_temperature(**args):
-    status, bba_eu = read_bba_temperature_eu(**args)
+def read_bba_temperature(port_id, **args):
+    status, bba_eu = read_bba_temperature_eu(port_id=port_id, **args)
     bba = bba_eu, convert_bba_temp(bba_eu)
     log.debug(f"Read BBA. EU: 0x{round(bba[0]):04X}. Cels: {bba[1]:3.2f}")
     return bba[1]
 
 
-def read_fpga_temperature(**args):
-    status, temp_eu = read_fpga_temperature_eu(**args)
+def read_fpga_temperature(port_id, **args):
+    status, temp_eu = read_fpga_temperature_eu(port_id=port_id, **args)
     temp_celsius = convert_fpgaTemp_EUtoC(temp_eu)
     return temp_celsius
 
 
-def read_temp(**args):
-    fpga_temp = read_fpga_temperature(no_am_status_check=True, **args)
-    bba_temp = read_bba_temperature(no_am_status_check=True, **args)
+def read_temp(port_id, **args):
+    fpga_temp = read_fpga_temperature(port_id=port_id, no_am_status_check=True, **args)
+    bba_temp = read_bba_temperature(port_id=port_id, no_am_status_check=True, **args)
     log.info(f"Fpga temperature: {fpga_temp: 3.1f} C")
     log.info(f"Sensor BBL temperature: {bba_temp: 3.1f} C")
     return fpga_temp, bba_temp
 
 
-def read_status_reg(cfg={}):
+def read_status_reg():
     sr = "Add command to read status register"
     return sr
 
 
-def check_for_dumm(file_name, cfg, mode="w"):
-    assert isinstance(file_name, str), (
-        f"Unacceptable file name(<{file_name}>) type({type(file_name)}): Should be 'string'!"
+def check_for_dumm(args, mode="w"):
+    assert isinstance(args.file, str), (
+        f"Unacceptable file name(<{args.file}>) type({type(args.file)}): Should be 'string'!"
     )
     if "w" == mode:
-        assert os.path.exists(file_name), f"File: '{file_name}' doesn't exist"
-    assert cfg["flash_type"] in ["Settings", "Config"], (
-        f"Wrong flash type: {cfg['flash_type']}"
+        assert os.path.exists(args.file), f"File: '{args.file}' doesn't exist"
+    assert args.flash_type in ["Settings", "Config"], (
+        f"Wrong flash type: {args.flash_type}"
     )
 
 
-def upload_data(data=[], cfg={}):
+def upload_data(port_id, data=[]):
     data_size = len(data)
     log.info(f"Uploading {data_size} bytes to AM/CU")
     n_chunk = data_size / DATA_CHUNK
@@ -106,7 +107,7 @@ def upload_data(data=[], cfg={}):
     right = left + DATA_CHUNK if DATA_CHUNK < data_size else data_size
     while left < data_size:
         send_data_packet(
-            addr=left, data_packet=data[left:right], no_am_status_check=True
+            port_id=port_id, addr=left, data_packet=data[left:right], no_am_status_check=True
         )
         left = right
         right = left + DATA_CHUNK if left + DATA_CHUNK < data_size else data_size
@@ -117,12 +118,13 @@ def upload_data(data=[], cfg={}):
     log.info("..Done")
 
 
-def check_data_integrity(args, data, cfg):
+def check_data_integrity(args, data):
     log.info(f"Check data integrity")
 
     # Check crc
     rx_crc = flash_op(
-        flash_type=cfg["flash_type"],
+        port_id=args.port,
+        flash_type=args.flash_type,
         flash_addr=args.addr,
         size=len(data),
         op="compute_crc",
@@ -137,21 +139,20 @@ def check_data_integrity(args, data, cfg):
             log.error("Check integrity: Fail. Crc mismatch!!!")
         log.error(f"CRC gold vs CRC rx: 0x{gold_crc:X} vs 0x{rx_crc:X}")
 
-    read_telemetry_regs(no_am_status_check=True)
+    # read_telemetry_regs(no_am_status_check=True)
 
     # no readout
-    # if 'Config' == cfg['flash_type']:  # only for config flash
-    #     readout_compare_data(args, data, cfg)
+    # if 'Config' == args.flash_type:  # only for config flash
+    #     readout_compare_data(args, data)
 
 
-def readout_compare_data(args, data, cfg):
+def readout_compare_data(args, data):
     """Used only for debug since flash data read is not supported"""
     flash_op(
-        flash_type=cfg["flash_type"], flash_addr=args.addr, size=len(data), op="copy"
+        port_id=args.port, flash_type=args.flash_type, flash_addr=args.addr, size=len(data), op="copy"
     )  # copy flash data to DDR
     rx_data = receive_data(
-        size=len(data),
-        cfg=cfg,
+        size=len(data)
     )  # flash data read not supported
 
     log.info(f"Compute crc ..")
@@ -171,7 +172,7 @@ def readout_compare_data(args, data, cfg):
         fle.write(bytes(rx_data))
 
 
-def receive_data(size, cfg):
+def receive_data(size):
     log.info(f"Read {size} bytes from AM")
     n_chunk = size / DATA_CHUNK
     n_chunk_i = int(n_chunk / 64)
@@ -192,7 +193,7 @@ def receive_data(size, cfg):
     return bar
 
 
-def upload_file_to_flash(args, cfg={}):
+def upload_file_to_flash(args):
     with open(args.file, mode="rb") as file:
         file_data = file.read()
     file_data = [item for item in file_data]
@@ -219,17 +220,17 @@ def upload_file_to_flash(args, cfg={}):
     assert args.addr >= 0 and 0 == (args.addr % FLASH_SECTOR_SIZE), (
         f"Unaligned starting address: 0x{args.addr:08X} for erasing! Only {int(FLASH_SECTOR_SIZE / SIZEOF_KB)}KB-aligned addresses are accepted!"
     )
-    if "Settings" == cfg["flash_type"]:
+    if "Settings" == args.flash_type:
         assert (data_size + args.addr) <= SETTINGS_FLASH_SIZE, (
             f"Too much data: {data_size} B to upload to flash of size: {SETTINGS_FLASH_SIZE} B starting from address: {args.addr}"
         )
-    if "Config" == cfg["flash_type"]:
+    if "Config" == args.flash_type:
         assert (data_size + args.addr) <= CONFIG_FLASH_SIZE, (
             f"Too much data: {data_size} B to upload to flash of size: {CONFIG_FLASH_SIZE} B starting from address: {args.addr}"
         )
 
     log.info("Write:")
-    log.info(f"    flash: {cfg['flash_type']}")
+    log.info(f"    flash: {args.flash_type}")
     log.info(f"    file: '{args.file}'")
     log.info(f"    size: {data_size}")
     log.info(f"    addr: 0x{args.addr:08X}")
@@ -238,14 +239,14 @@ def upload_file_to_flash(args, cfg={}):
 
     t_start = time.time()
 
-    upload_data(data, cfg=cfg)
+    upload_data(args.port, data)
     flash_op(
-        flash_type=cfg["flash_type"], flash_addr=args.addr, size=data_size, op="erase"
+        port_id=args.port, flash_type=args.flash_type, flash_addr=args.addr, size=data_size, op="erase"
     )
     flash_op(
-        flash_type=cfg["flash_type"], flash_addr=args.addr, size=data_size, op="program"
+        port_id=args.port, flash_type=args.flash_type, flash_addr=args.addr, size=data_size, op="program"
     )
-    check_data_integrity(args, data, cfg)
+    check_data_integrity(args, data)
 
     duration = round(time.time() - t_start)
     log.info(
@@ -253,7 +254,7 @@ def upload_file_to_flash(args, cfg={}):
     )
 
 
-def download_file_from_flash(args, cfg={}):
+def download_file_from_flash(args):
     foo = Path(args.file)
     file_name = os.path.join(foo.parent, f"{foo.stem}_read_out{foo.suffix}")
 
@@ -270,7 +271,7 @@ def download_file_from_flash(args, cfg={}):
     )
 
     log.info(f"Read:")
-    log.info(f"    flash: {cfg['flash_type']}")
+    log.info(f"    flash: {args.flash_type}")
     log.info(f"    file: '{file_name}'")
     log.info(f"    size: {size}")
     log.info(f"    addr: 0x{args.addr:08X}")
@@ -279,9 +280,9 @@ def download_file_from_flash(args, cfg={}):
 
     t_start = time.time()
     flash_op(
-        flash_type=cfg["flash_type"], flash_addr=args.addr, size=size, op="copy"
+        port_id=args.port, flash_type=args.flash_type, flash_addr=args.addr, size=size, op="copy"
     )  # copy flash data to DDR
-    rx_data = receive_data(size=size, cfg=cfg)  # flash data read not supported
+    rx_data = receive_data(size=size)  # flash data read not supported
     log.info(f"Store {len(rx_data)} bytes received from AM to {file_name}.")
     with open(file_name, mode="wb") as fle:
         fle.write(bytes(rx_data))
@@ -291,66 +292,64 @@ def download_file_from_flash(args, cfg={}):
     )
 
 
-def send_sensor_stop_sequence(**args):
+def send_sensor_stop_sequence(port_id, **args):
     log.info('Send sensor "Stop sequence"..')
-    sensor_setup_update_tint(0, **args)
+    sensor_setup_update_tint(port_id=port_id, val_eu=0, **args)
 
 
-def down_file(args, cfg):
+def down_file(args):
     bin_folder = "bin"
     args.file = os.path.join(bin_folder, "readout_file.bin")
     args.addr = 0 * 1024 * 1024
     args.size = 1 * 1024 * 1024
-    cfg["flash_type"] = "Settings"  # Config
+    args.flash_type = "Settings"
     args.mode = "r"
-    check_for_dumm(args.file, cfg, "r")
-    download_file_from_flash(args, cfg)
+    check_for_dumm(args, "r")
+    download_file_from_flash(args)
 
 
-def up_settings_file(args, cfg):
-    args.file = os.path.join(
-        "..", "calibration/bin", "26030015_flash_firmware_0.8.0.bin"
-    )
-    cfg["flash_type"] = "Settings"  # Settings
-    # args.file_offs = 34 * 1024 * 1024
-    # args.addr = 34 * 1024 * 1024
-    # args.size = 1 * 1024 * 1024
-    args.mode = "w"
-    check_for_dumm(args.file, cfg)
-    upload_file_to_flash(args, cfg)
+def up_settings_file(args):
+    args.file = os.path.join('..', 'calibration/bin', '24020031_flash_firmware_0.7.0.bin')
+    args.flash_type = 'Settings'
+    # args.addr = 0* 1024 * 1024
+    # args.size = 2 * 1024 * 1024
+    args.mode = 'w'
+    check_for_dumm(args)
+    upload_file_to_flash(args)
 
 
-def up_cu_config_file(args, cfg, ver=None):
-    bin_folder = "bin"
-
-    args.file = os.path.join(bin_folder, f"oct640_cu_top{ver}.bin")
-
-    cfg["flash_type"] = "Config"
-    args.mode = "w"
-    check_for_dumm(args.file, cfg)
-    upload_file_to_flash(args, cfg)
-
-
-def up_am_config_file(args, cfg, name):
-    bin_folder = "bin"
+def up_cu_config_file(args, name=None):
+    bin_folder = 'bin'
+    assert name is not None
     args.file = os.path.join(bin_folder, name)
-    cfg["flash_type"] = "Config"
-    args.mode = "w"
-    check_for_dumm(args.file, cfg)
-    upload_file_to_flash(args, cfg)
+    args.flash_type = 'Config'
+    args.mode = 'w'
+    check_for_dumm(args)
+    upload_file_to_flash(args)
 
 
-def run_debug(args, cfg):
+def up_am_config_file(args, name):
+    bin_folder = 'bin'
+    args.file = os.path.join(bin_folder, name)
+    args.flash_type = 'Config'
+    args.mode = 'w'
+    check_for_dumm(args)
+    upload_file_to_flash(args)
+
+
+def run_debug(args):
     #
-    # down_file(args, cfg)
+    # down_file(args)
 
     #
-    up_cu_config_file(args, cfg, "_0_3_0")
-    # up_cu_config_file(args, cfg, "")
-    # up_am_config_file(args, cfg, 'oct640_am_top_0_15_0.bin')
+    up_cu_config_file(args, "oct640_cu_top.bin")
+    # up_cu_config_file(args, "oct640_cu_top_0_2_0.bin")
+    # up_cu_config_file(args, "oct640_cu_top_0.4.0-check-done.1+23.Branch.feature-check-done.Sha.425940bcb56841ce3a244947fdcc75e39a3a906f.bin")
+
+    # up_am_config_file(args, 'oct640_am_top_0_15_0.bin')
 
     #
-    # up_settings_file(args, cfg)
+    # up_settings_file(args)
 
 
 class CustomArgumentFormatter(
@@ -438,6 +437,14 @@ Work mode: 'w' - write file to AM device flash; 'test' - 'read flash status regi
         default="Settings",
     )
     parser.add_argument(
+        "-sbw",
+        "--spi_bus_w",
+        type=int,
+        choices=[1, 2, 4],
+        help="Width of flash spi bus",
+        default=4,
+    )
+    parser.add_argument(
         "-f", "--file", type=str, help="Path to binary file to read data from"
     )
     parser.add_argument(
@@ -475,9 +482,6 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
     if os.environ.get("AVV_DEBUG", None) is not None:
         args.mode = "debug"
 
-    # setup global config
-    cfg = {"flash_type": args.flash_type, "spi_bus": 4}
-    # args.baudrate_am = _UART_BAUDRATE_1M
 
     # establish connection
     if args.baudrate_am == args.baudrate_host:
@@ -485,9 +489,9 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
             port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_host
         )
         am_establish_connection(
-            no_rx_cmd_check=True, no_am_status_check=True, print_log_disable=True
-        )  # should be called at the start
-        send_sensor_stop_sequence(no_rx_cmd_check=True, no_am_status_check=True)
+            port_id=args.port, print_log_disable=True, no_am_status_check=True,
+        )
+        send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
         system_setup_disable_calib_update_mode(
             no_rx_cmd_check=True, no_am_status_check=True
         )
@@ -496,38 +500,37 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
             port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_am
         )
         am_establish_connection(
-            no_rx_cmd_check=True, no_am_status_check=True, print_log_disable=True
-        )  # should be called at the start
-        send_sensor_stop_sequence(no_rx_cmd_check=True, no_am_status_check=True)
+            port_id=args.port, print_log_disable=True, no_am_status_check=True,
+        )
+        send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
         system_setup_disable_calib_update_mode(
-            no_rx_cmd_check=True, no_am_status_check=True
+            port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True
         )
-        set_uart_baudrate(args.baudrate_host, no_am_status_check=True)
-        close_port()
-        open_port(
-            port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_host
-        )
+        set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host, no_am_status_check=True)
+
+        set_port_baudrate(port_id=args.port, baudrate=args.baudrate_host)
+
         time.sleep(3)
         am_establish_connection(
-            no_am_status_check=True, print_log_disable=True
-        )  # should be called at the start
+            port_id=args.port, print_log_disable=True, no_am_status_check=True,
+        )
 
-    read_temp()
+    read_temp(port_id=args.port)
 
     if "w" == args.mode:
         pass
-        check_for_dumm(args.file, cfg)
-        upload_file_to_flash(args, cfg)
+        check_for_dumm(args)
+        upload_file_to_flash(args)
     elif "r" == args.mode:
         pass
-        check_for_dumm(args.file, cfg, "r")
-        download_file_from_flash(args, cfg)
+        check_for_dumm(args, "r")
+        download_file_from_flash(args)
     elif "test" == args.mode:
         log.info(
             f"Firmware version: {read_firmware_version(no_am_status_check=False)[1]}"
         )
     elif "debug" == args.mode:
         log.info(f"Run debug func")
-        run_debug(args, cfg)
+        run_debug(args)
 
-    close_port()
+    close_port(args.port)
