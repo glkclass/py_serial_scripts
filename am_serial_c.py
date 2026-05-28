@@ -34,7 +34,7 @@ from lib.am_serial_util import system_setup_dont_skip_blind_balometers, system_s
 from lib.am_serial_util import system_setup_enable_triger, system_setup_disable_triger
 from lib.am_serial_util import system_setup_enable_pal, system_setup_disable_pal
 from lib.am_serial_util import system_setup_raw_image, system_setup_calib_image, system_setup_calib_autoffset_image, system_setup_calib_autominmax_image
-from lib.am_serial_util import system_setup_enable_print_log_mode, system_setup_disable_print_log_mode, am_establish_connection, system_setup_enable_calib_update_mode, system_setup_disable_calib_update_mode
+from lib.am_serial_util import system_setup_enable_print_log_mode, system_setup_disable_print_log_mode, am_establish_connection, system_setup_enable_activity_mode, system_setup_disable_activity_mode
 from lib.am_serial_util import send_data_packet, receive_data_packet
 from lib.am_serial_util import RTX_DATA_PACKET_MAX_LENGTH
 from lib.am_serial_util import _UART_BAUDRATE_100K, _UART_BAUDRATE_1M
@@ -228,7 +228,7 @@ def run_debug(args):
     # open_port_1m(args.port)
 
     am_establish_connection(print_log_disable=True, no_am_status_check=True)
-    system_setup_disable_calib_update_mode(no_am_status_check=True)
+    system_setup_disable_cactivity_mode(no_am_status_check=True)
 
     # read_temp()
 
@@ -274,7 +274,7 @@ def run_debug(args):
     # system_setup_calib_autoffset_image(no_am_status_check=True)
     # system_setup_calib_autominmax_image(no_am_status_check=True)
 
-    system_setup_enable_calib_update_mode(no_am_status_check=True)
+    system_setup_enable_activity_mode(no_am_status_check=True)
     system_setup_enable_print_log_mode(no_am_status_check=True)
     close_port()
 
@@ -292,7 +292,7 @@ def communicate_using_uart(args):
     else:
         open_port_100k(args.port)
         am_establish_connection(print_log_disable=True)
-        system_setup_disable_calib_update_mode(no_am_status_check=True)
+        system_setup_disable_activity_mode(no_am_status_check=True)
 
         if 'test' == args.task:
             log.info(f'Firmware version: {read_firmware_version(no_am_status_check=True)[1]}')
@@ -315,7 +315,7 @@ def communicate_using_uart(args):
         else:
             log.error(f'Unimplemented task: {args.task}')
 
-        system_setup_enable_calib_update_mode(no_am_status_check=True)
+        system_setup_enable_activity_mode(no_am_status_check=True)
         system_setup_enable_print_log_mode(no_am_status_check=True)
         close_port()
 

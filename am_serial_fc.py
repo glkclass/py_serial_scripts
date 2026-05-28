@@ -28,8 +28,8 @@ from lib.am_serial_util import (
     send_data_packet,
     sensor_setup_update_tint,
     set_oct_uart_baudrate,
-    system_setup_disable_calib_update_mode,
-    system_setup_enable_calib_update_mode,
+    system_setup_disable_activity_mode,
+    system_setup_enable_activity_mode,
     system_setup_enable_print_log_mode,
 )
 from lib.am_serial_util import read_bba_temperature as read_bba_temperature_eu
@@ -492,7 +492,7 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
             port_id=args.port, print_log_disable=True, no_am_status_check=True,
         )
         send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
-        system_setup_disable_calib_update_mode(
+        system_setup_disable_activity_mode(
             no_rx_cmd_check=True, no_am_status_check=True
         )
     else:
@@ -503,7 +503,7 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
             port_id=args.port, print_log_disable=True, no_am_status_check=True,
         )
         send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
-        system_setup_disable_calib_update_mode(
+        system_setup_disable_activity_mode(
             port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True
         )
         set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host, no_am_status_check=True)

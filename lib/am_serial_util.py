@@ -327,24 +327,24 @@ def system_setup_disable_print_log_mode(port_id, **args):
     execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_DISABLE_PRINT_LOG_MODE.value], rx_packet_size=0, **args)
 
 
-def system_setup_enable_calib_update_mode(port_id, **args):
+def system_setup_enable_activity_mode(port_id, **args):
     """
         Desc: Enable 'Flash access' mode
         Args: **args: pass through
         Ret: None
     """
     log.debug(f'Enable update of calib tables')
-    execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_ENABLE_CALIB_UPDATE_MODE.value], **args)
+    execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_ENABLE_ACTIVITY_MODE.value], **args)
 
 
-def system_setup_disable_calib_update_mode(port_id, **args):
+def system_setup_disable_activity_mode(port_id, **args):
     """
         Desc: Disable 'Flash access' mode
         Args: **args: pass through
         Ret: None
     """
     log.info(f'Disable update of calib tables')
-    execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_DISABLE_CALIB_UPDATE_MODE.value], **args)
+    execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_DISABLE_ACTIVITY_MODE.value], **args)
 
 
 def read_am_status(port_id, verbose=1, **args):
