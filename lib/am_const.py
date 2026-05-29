@@ -91,8 +91,8 @@ class Cmd(Enum):
     AM_CMD_WR_SKIP_BLIND_BALOMETERS = 0x86                  # Skip blind balometers
     AM_SERIAL_CMD_WR_ENABLE_PAL = 0x87                      # Enable PAL
     AM_SERIAL_CMD_WR_DISABLE_PAL = 0x88                     # Disable PAL
-    AM_SERIAL_CMD_WR_ENABLE_CALIB_UPDATE_MODE = 0x89        # Enable Flash programming mode
-    AM_SERIAL_CMD_WR_DISABLE_CALIB_UPDATE_MODE = 0x8A       # Disable Flash programming mode
+    AM_SERIAL_CMD_WR_ENABLE_ACTIVITY_MODE = 0x89            # Enable Flash programming mode
+    AM_SERIAL_CMD_WR_DISABLE_ACTIVITY_MODE = 0x8A           # Disable Flash programming mode
     AM_SERIAL_CMD_WR_ENABLE_PRINT_LOG_MODE = 0x8B           # Enable print log to console
     AM_SERIAL_CMD_WR_DISABLE_PRINT_LOG_MODE = 0x8C          # Disable print log to console
     AM_SERIAL_CMD_WR_PAL_DAC_REG = 0x8D                     # Write Pal DAC register

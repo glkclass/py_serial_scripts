@@ -333,7 +333,7 @@ def system_setup_enable_activity_mode(port_id, **args):
         Args: **args: pass through
         Ret: None
     """
-    log.debug(f'Enable update of calib tables')
+    log.debug(f'Enable oct activity')
     execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_ENABLE_ACTIVITY_MODE.value], **args)
 
 
@@ -343,7 +343,7 @@ def system_setup_disable_activity_mode(port_id, **args):
         Args: **args: pass through
         Ret: None
     """
-    log.info(f'Disable update of calib tables')
+    log.info(f'Disable oct activity')
     execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_DISABLE_ACTIVITY_MODE.value], **args)
 
 
@@ -633,6 +633,7 @@ def execute_txn(port_id,
                 no_rx_cmd_check=False,
                 no_am_status_check=False,
                 no_report_error=False,
+                timeout=_UART_TIMEOUT,
                 **args):
     """
         Desc:
@@ -671,6 +672,7 @@ def execute_txn(port_id,
             # log.debug('Start txn receiving')
             status, rx_packet = recieve_packet(
                 port_id=port_id,
+                timeout=timeout,
                 n_byte=rx_packet_size,
                 no_rx_packet_size_check=no_rx_packet_size_check,
                 no_report_error=no_report_error)
