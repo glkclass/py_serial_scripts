@@ -25,6 +25,20 @@ from lib.am_const import Cmd as CMD
 log = logging.getLogger(__name__)
 
 
+def convert_fpga_temp_eu_to_celsius(fpgaTempEU):
+    # average 16 samples from XADC
+    #avergeFpgaTempEU = fpgaTempEU / 16.0
+    # fpgaTemp = ((fpgaTempEU * 503.975)/4096.0) - 273.15
+    fpgaTemp = ((fpgaTempEU * 503.975)/65536) - 273.15
+    return fpgaTemp
+
+
+def convert_sensor_temp_bbl_eu_to_celsius(bba_temp_eu):
+    foo = bba_temp_eu * 0.0000366 + 0.5
+    temp = foo * (-207.9) + 478.17
+    return temp
+
+
 def sprintf_status_error(status, rx_packet):
     return f"""Handshake error: b{status:04b}. Failed `feedback packet length`({TXN_LENGTH_STATUS_ERRROR_MASK:04b})\
 / `returned first CMD byte`({TXN_CMD_STATUS_ERRROR_MASK:04b}) / `returned AM status`({TXN_AM_STATUS_ERRROR_MASK:04b}) / `crc`({TXN_CRC_STATUS_ERRROR_MASK:04b}). : {sprintf_arr(rx_packet)}"""

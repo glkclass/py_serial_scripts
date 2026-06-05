@@ -14,7 +14,7 @@ from lib.scrpt.path import mkdir as path_mkdir
 
 from lib.am_const import Cmd as CMD
 
-from lib.custom_functions import convert_sensorVtemp_EUtoV, convert_sensorVtemp_VtoC, convert_fpgaTemp_EUtoC, convert_VtempBlind_EUtoC
+from lib.custom_functions import convert_sensorVtemp_EUtoV, convert_sensorVtemp_VtoC
 from lib.custom_functions import convert_GSK_volts_to_eu, convert_GFID_volts_to_eu
 
 
@@ -25,6 +25,7 @@ from lib.am_format import sprintf_arr
 
 from lib.am_serial_util import send_cmd
 
+from lib.am_serial_util import convert_sensor_temp_bbl_eu_to_celsius, convert_fpga_temp_eu_to_celsius
 from lib.am_serial_util import sensor_setup_update_tint, read_firmware_version, read_bb_transmitted, read_am_status
 from lib.am_serial_util import read_pal_dac_reg, write_pal_dac_reg, read_mipi_dphy_reg
 from lib.am_serial_util import read_fpga_temperature as read_fpga_temperature_eu, read_sensor_temperature as read_sensor_temperature_eu, read_bba_temperature as read_bba_temperature_eu
@@ -64,32 +65,21 @@ log = logging.getLogger(__name__)
 log.setLevel(_LOG_LEVEL_INFO)
 
 
-def convert_bba_temp(bba_temp_eu):
-    foo = bba_temp_eu * 0.0000366 + 0.5
-    temp = foo * (-207.9) + 478.17
-    return temp
-
-
-# def convert_bba_temp_vico(bba_temp_eu):
-#     temp = convert_VtempBlind_EUtoC((bba_temp_eu >> 2), "K618", V=False)
-#     return temp
-
-
 def read_bba_temperature(port_id, **args):
-    status, bbl_eu = read_bba_temperature_eu(**args)
-    bbl = bbl_eu, convert_bba_temp(bbl_eu)
+    status, bbl_eu = read_bba_temperature_eu(port_id=port_id, **args)
+    bbl = bbl_eu, convert_sensor_temp_bbl_eu_to_celsius(bbl_eu)
     log.debug(f'Read BBL. EU: 0x{round(bbl[0]):04X}. Cels: {bbl[1]:3.2f}')
     return bbl[1]
 
 
 def read_fpga_temperature(port_id, **args):
-    status, temp_eu = read_fpga_temperature_eu(**args)
-    temp_celsius = convert_fpgaTemp_EUtoC(temp_eu)
+    status, temp_eu = read_fpga_temperature_eu(port_id=port_id, **args)
+    temp_celsius = convert_fpga_temp_eu_to_celsius(temp_eu)
     return temp_celsius
 
 
 def read_sensor_temperature(port_id, **args):
-    status, temp_eu = read_sensor_temperature_eu(**args)
+    status, temp_eu = read_sensor_temperature_eu(port_id=port_id, **args)
     temp_celsius = convert_sensorVtemp_VtoC(convert_sensorVtemp_EUtoV(temp_eu), "K618")
     return temp_celsius
 
@@ -115,8 +105,8 @@ def open_port_1m(port_id, **args):
 
 
 def read_temp(port_id, **args):
-    fpga_temp = read_fpga_temperature(no_am_status_check=True, **args)
-    bba_temp = read_bba_temperature(no_am_status_check=True, **args)
+    fpga_temp = read_fpga_temperature(port_id=port_id, no_am_status_check=True, **args)
+    bba_temp = read_bba_temperature(port_id=port_id, no_am_status_check=True, **args)
     log.info(f'Fpga temperature: {fpga_temp: 3.1f} C')
     log.info(f'Sensor BBL temperature: {bba_temp: 3.1f} C')
     return fpga_temp, bba_temp
@@ -129,7 +119,7 @@ def send_sensor_stop_sequence(port_id, **args):
 
 def calc_bbl_temp(bbl_eu):
     bbl_eu = int(bbl_eu, 16)
-    log.info(f'Calc BBL temp. BBL EU value: 0x{round(bbl_eu):04X}. Temp Cels: {convert_bba_temp(bbl_eu):3.2f}')
+    log.info(f'Calc BBL temp. BBL EU value: 0x{round(bbl_eu):04X}. Temp Cels: {convert_sensor_temp_bbl_eu_to_celsius(bbl_eu):3.2f}')
 
 
 def compare_two_ones(args):
@@ -227,10 +217,10 @@ def run_debug(args):
     open_port_100k(args.port)
     # open_port_1m(args.port)
 
-    am_establish_connection(print_log_disable=True, no_am_status_check=True)
-    system_setup_disable_activity_mode(no_am_status_check=True)
+    am_establish_connection(port_id=args.port, print_log_disable=True, no_am_status_check=True)
+    system_setup_disable_activity_mode(port_id=args.port, no_am_status_check=True)
 
-    # read_temp()
+    read_temp(port_id=args.port, )
 
     # send_cmd(AM_SERIAL_CMD_WR_FLASHING_LED_ON)
     # send_cmd(AM_SERIAL_CMD_WR_FLASHING_LED_OFF)
@@ -266,17 +256,17 @@ def run_debug(args):
     # read_am_status()
 
     # system_setup_enable_triger(no_am_status_check=True)
-    system_setup_disable_triger(no_am_status_check=True)
+    # system_setup_disable_triger(no_am_status_check=True)
 
 
     # system_setup_raw_image(no_am_status_check=True)
-    system_setup_calib_image(no_am_status_check=True)
+    system_setup_calib_image(port_id=args.port, no_am_status_check=True)
     # system_setup_calib_autoffset_image(no_am_status_check=True)
     # system_setup_calib_autominmax_image(no_am_status_check=True)
 
-    system_setup_enable_activity_mode(no_am_status_check=True)
-    system_setup_enable_print_log_mode(no_am_status_check=True)
-    close_port()
+    system_setup_enable_activity_mode(port_id=args.port, no_am_status_check=True)
+    system_setup_enable_print_log_mode(port_id=args.port, no_am_status_check=True)
+    close_port(port_id=args.port)
 
 
 def communicate_using_uart(args):
@@ -291,32 +281,32 @@ def communicate_using_uart(args):
         compare_two_ones(args)
     else:
         open_port_100k(args.port)
-        am_establish_connection(print_log_disable=True)
-        system_setup_disable_activity_mode(no_am_status_check=True)
+        am_establish_connection(port_id=args.port, print_log_disable=True)
+        system_setup_disable_activity_mode(port_id=args.port, no_am_status_check=True)
 
         if 'test' == args.task:
             log.info(f'Firmware version: {read_firmware_version(no_am_status_check=True)[1]}')
         elif 'read_temp' == args.task:
-            read_temp()
+            read_temp(port_id=args.port)
         elif 'stop_sensor' == args.task:
-            send_sensor_stop_sequence(no_am_status_check=True)
+            send_sensor_stop_sequence(port_id=args.port, no_am_status_check=True)
         elif 'set_raw_image' == args.task:
-            system_setup_raw_image(no_am_status_check=True)
+            system_setup_raw_image(port_id=args.port, no_am_status_check=True)
         elif 'set_calib_image' == args.task:
-            system_setup_calib_image(no_am_status_check=True)
+            system_setup_calib_image(port_id=args.port, no_am_status_check=True)
         elif 'set_calib_autooffset_image' == args.task:
-            system_setup_calib_autoffset_image(no_am_status_check=True)
+            system_setup_calib_autoffset_image(port_id=args.port, no_am_status_check=True)
         elif 'set_calib_autominmax_image' == args.task:
-            system_setup_calib_autominmax_image(no_am_status_check=True)
+            system_setup_calib_autominmax_image(port_id=args.port, no_am_status_check=True)
         elif 'disable_trigger' == args.task:
-            system_setup_disable_triger(no_am_status_check=True)
+            system_setup_disable_triger(port_id=args.port, no_am_status_check=True)
         elif 'enable_trigger' == args.task:
-            system_setup_enable_triger(no_am_status_check=True)
+            system_setup_enable_triger(port_id=args.port, no_am_status_check=True)
         else:
             log.error(f'Unimplemented task: {args.task}')
 
-        system_setup_enable_activity_mode(no_am_status_check=True)
-        system_setup_enable_print_log_mode(no_am_status_check=True)
+        system_setup_enable_activity_mode(port_id=args.port, no_am_status_check=True)
+        system_setup_enable_print_log_mode(port_id=args.port, no_am_status_check=True)
         close_port()
 
 
