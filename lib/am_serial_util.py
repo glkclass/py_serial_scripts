@@ -155,7 +155,7 @@ def system_setup_enable_pal(port_id, **args):
             **args: pass through
         Ret: None
     """
-    log.debug(f'Enable Pal')
+    log.info(f'Enable Pal')
     status, rx_packet = execute_txn(port_id=port_id, tx_packet=[CMD.AM_SERIAL_CMD_WR_ENABLE_PAL.value], **args)
 
 

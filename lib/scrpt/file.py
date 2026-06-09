@@ -6,7 +6,7 @@ import xml.etree.ElementTree
 import pickle
 import logging
 
-import util
+import lib.scrpt.util as util
 
 
 log = logging.getLogger(__name__)

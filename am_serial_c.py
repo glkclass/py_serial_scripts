@@ -1,3 +1,5 @@
+#!/bin/python3
+
 import logging
 import argparse
 import os
@@ -166,7 +168,7 @@ def compare_two_ones(args):
         if 0 == i % 10:
             tm1 = util_get_time()['now']
             path_mkdir('/tmp/compare_two_ones')
-            file.save(temp, f"/tmp/compare_two_ones/temp_{tm0} {tm1 - tm0}.json", 'json')
+            file_save(temp, f"/tmp/compare_two_ones/temp_{tm0} {tm1 - tm0}.json", 'json')
 
     send_sensor_stop_sequence()
     # system_setup_enable_calib_update_mode(, no_am_status_check=True)
@@ -204,7 +206,7 @@ def compare_fpga_vs_bba_temperature():
         if 0 == i % 10:
             tm1 = util_get_time()['now']
             path_mkdir('/tmp/compare_fpga_vs_bba_temperature')
-            file.save(temp, f"/tmp/compare_fpga_vs_bba_temperature/temp_{tm0} {tm1 - tm0}.json", 'json')
+            file_save(temp, f"/tmp/compare_fpga_vs_bba_temperature/temp_{tm0} {tm1 - tm0}.json", 'json')
 
     # send_sensor_stop_sequence()
 
@@ -220,7 +222,7 @@ def run_debug(args):
     am_establish_connection(port_id=args.port, print_log_disable=True, no_am_status_check=True)
     system_setup_disable_activity_mode(port_id=args.port, no_am_status_check=True)
 
-    read_temp(port_id=args.port, )
+    # read_temp(port_id=args.port, )
 
     # send_cmd(AM_SERIAL_CMD_WR_FLASHING_LED_ON)
     # send_cmd(AM_SERIAL_CMD_WR_FLASHING_LED_OFF)
@@ -258,9 +260,11 @@ def run_debug(args):
     # system_setup_enable_triger(no_am_status_check=True)
     # system_setup_disable_triger(no_am_status_check=True)
 
+    # system_setup_enable_pal(port_id=args.port)
 
-    # system_setup_raw_image(no_am_status_check=True)
-    system_setup_calib_image(port_id=args.port, no_am_status_check=True)
+
+    # system_setup_raw_image(port_id=args.port, no_am_status_check=True)
+    # system_setup_calib_image(port_id=args.port, no_am_status_check=True)
     # system_setup_calib_autoffset_image(no_am_status_check=True)
     # system_setup_calib_autominmax_image(no_am_status_check=True)
 
@@ -269,8 +273,8 @@ def run_debug(args):
     close_port(port_id=args.port)
 
 
-def communicate_using_uart(args):
-    """Access AM device using 'am serial' protocol """
+def execute_task(args):
+    """Access OCT device using 'am serial' protocol """
     log.info(f'Task: {args.task}')
 
     if 'run_debug' == args.task:
@@ -285,7 +289,7 @@ def communicate_using_uart(args):
         system_setup_disable_activity_mode(port_id=args.port, no_am_status_check=True)
 
         if 'test' == args.task:
-            log.info(f'Firmware version: {read_firmware_version(no_am_status_check=True)[1]}')
+            log.info(f'Firmware version: {read_firmware_version(port_id=args.port, no_am_status_check=True)[1]}')
         elif 'read_temp' == args.task:
             read_temp(port_id=args.port)
         elif 'stop_sensor' == args.task:
@@ -307,7 +311,7 @@ def communicate_using_uart(args):
 
         system_setup_enable_activity_mode(port_id=args.port, no_am_status_check=True)
         system_setup_enable_print_log_mode(port_id=args.port, no_am_status_check=True)
-        close_port()
+        close_port(port_id=args.port)
 
 
 class CustomArgumentFormatter(argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter):
@@ -335,34 +339,34 @@ How to use.
 
     Case 3:
         Send 'Stop sequence to sensor'
-        <python3 {os.path.basename(__file__)} --task stop_sensor>
+        <python3 {os.path.basename(__file__)} --task stop_sensor --port /dev/ttyUSB1>
 
     Case 4: 
         Setup image post processing mode: no calibration - no streching (raw image)
-        <python3 {os.path.basename(__file__)} --task set_raw_image>
+        <python3 {os.path.basename(__file__)} --task set_raw_image --port /dev/ttyUSB1>
 
     Case 5:
         Setup image post processing mode: calibration - no streching
-        <python3 {os.path.basename(__file__)} --task set_calib_image>
+        <python3 {os.path.basename(__file__)} --task set_calib_imagev>
 
     Case 6:
         Setup image post processing mode: calibration - Auto minmax streching
-        <python3 {os.path.basename(__file__)} --task set_calib_autominmax_image>
+        <python3 {os.path.basename(__file__)} --task set_calib_autominmax_image --port /dev/ttyUSB1>
 
     Case 7:
         Setup image post processing mode: calibration - Auto offset streching
-        <python3 {os.path.basename(__file__)} --task set_calib_autooffset_image>
+        <python3 {os.path.basename(__file__)} --task set_calib_autooffset_image --port /dev/ttyUSB1>
 
     Case 8:
         Disable trigger
-        <python3 {os.path.basename(__file__)} --task disable_trigger>
+        <python3 {os.path.basename(__file__)} --task disable_trigger --port /dev/ttyUSB1>
 
     Case 9:
         Enable trigger
-        <python3 {os.path.basename(__file__)} --task enable_trigger>
+        <python3 {os.path.basename(__file__)} --task enable_trigger --port /dev/ttyUSB1>
     """
 
-    parser = argparse.ArgumentParser(description="""Read / write access to AM device.""",
+    parser = argparse.ArgumentParser(description="""Read / write access to OCT640 device.""",
                                      # formatter_class=argparse.RawDescriptionHelpFormatter,
                                      formatter_class=CustomArgumentFormatter,
                                      epilog=use_cases)
@@ -378,10 +382,10 @@ Blind balometers 16-bit value""", default=0x0000)
 
     args = parser.parse_args()
 
-    # Used for Sublime debug
+    # Used for ST debug
     if os.environ.get('AVV_DEBUG', None) is not None:
         args.task = 'run_debug'
 
     assert args.task in tasks, f'Unsupported task: {args.task}'
-    communicate_using_uart(args)
+    execute_task(args)
     log.info('Buy')

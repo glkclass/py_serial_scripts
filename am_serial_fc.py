@@ -1,4 +1,5 @@
 #!/usr/bin python3
+
 import argparse
 import logging
 import os
@@ -86,15 +87,18 @@ def read_status_reg():
     return sr
 
 
-def check_for_dumm(args, mode="w"):
-    assert isinstance(args.file, str), (
-        f"Unacceptable file name(<{args.file}>) type({type(args.file)}): Should be 'string'!"
-    )
-    if "w" == mode:
-        assert os.path.exists(args.file), f"File: '{args.file}' doesn't exist"
-    assert args.flash_type in ["Settings", "Config"], (
-        f"Wrong flash type: {args.flash_type}"
-    )
+def check_for_dumm(args):
+    if args.mode in ['w', 'r']:
+        assert isinstance(args.file, str), (
+            f"Unacceptable file name(<{args.file}>) type({type(args.file)}): Should be 'string'!"
+        )
+
+        if "w" == args.mode:
+            assert os.path.exists(args.file), f"File: '{args.file}' doesn't exist"
+
+        assert args.flash_type in ["Settings", "Config"], (
+            f"Wrong flash type: {args.flash_type}"
+        )
 
 
 def upload_data(port_id, data=[]):
@@ -338,6 +342,26 @@ def up_am_config_file(args, name):
 
 
 def run_debug(args):
+
+    if True:  # setup connection
+        open_port(
+            port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_am
+        )
+        am_establish_connection(
+            port_id=args.port, print_log_disable=True, no_am_status_check=True,
+        )
+        send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
+        system_setup_disable_activity_mode(
+            port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True
+        )
+        set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host, no_am_status_check=True)
+        set_port_baudrate(port_id=args.port, baudrate=args.baudrate_host)
+        time.sleep(3)
+        am_establish_connection(
+            port_id=args.port, print_log_disable=True, no_am_status_check=True,
+        )
+
+
     #
     # down_file(args)
 
@@ -346,10 +370,14 @@ def run_debug(args):
     # up_cu_config_file(args, "oct640_cu_top_0_2_0.bin")
     # up_cu_config_file(args, "oct640_cu_top_0.4.0-check-done.1+23.Branch.feature-check-done.Sha.425940bcb56841ce3a244947fdcc75e39a3a906f.bin")
 
-    # up_am_config_file(args, 'oct640_am_top_0_15_0.bin')
+    # up_am_config_file(args, 'oct640_am_top_0_14_0.bin')
+    # up_am_config_file(args, 'top_pal_v2.bin')
+
 
     #
     # up_settings_file(args)
+
+    close_port(args.port)
 
 
 class CustomArgumentFormatter(
@@ -482,55 +510,54 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
     if os.environ.get("AVV_DEBUG", None) is not None:
         args.mode = "debug"
 
-
-    # establish connection
-    if args.baudrate_am == args.baudrate_host:
-        open_port(
-            port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_host
-        )
-        am_establish_connection(
-            port_id=args.port, print_log_disable=True, no_am_status_check=True,
-        )
-        send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
-        system_setup_disable_activity_mode(
-            no_rx_cmd_check=True, no_am_status_check=True
-        )
-    else:
-        open_port(
-            port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_am
-        )
-        am_establish_connection(
-            port_id=args.port, print_log_disable=True, no_am_status_check=True,
-        )
-        send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
-        system_setup_disable_activity_mode(
-            port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True
-        )
-        set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host, no_am_status_check=True)
-
-        set_port_baudrate(port_id=args.port, baudrate=args.baudrate_host)
-
-        time.sleep(3)
-        am_establish_connection(
-            port_id=args.port, print_log_disable=True, no_am_status_check=True,
-        )
-
-    read_temp(port_id=args.port)
-
-    if "w" == args.mode:
-        pass
-        check_for_dumm(args)
-        upload_file_to_flash(args)
-    elif "r" == args.mode:
-        pass
-        check_for_dumm(args, "r")
-        download_file_from_flash(args)
-    elif "test" == args.mode:
-        log.info(
-            f"Firmware version: {read_firmware_version(no_am_status_check=False)[1]}"
-        )
-    elif "debug" == args.mode:
+    if "debug" == args.mode:
         log.info(f"Run debug func")
         run_debug(args)
+    else:
+        check_for_dumm(args)
 
-    close_port(args.port)
+        # establish connection
+        if args.baudrate_am == args.baudrate_host:
+            open_port(
+                port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_host
+            )
+            am_establish_connection(
+                port_id=args.port, print_log_disable=True, no_am_status_check=True,
+            )
+            send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
+            system_setup_disable_activity_mode(
+                no_rx_cmd_check=True, no_am_status_check=True
+            )
+        else:
+            open_port(
+                port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_am
+            )
+            am_establish_connection(
+                port_id=args.port, print_log_disable=True, no_am_status_check=True,
+            )
+            send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
+            system_setup_disable_activity_mode(
+                port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True
+            )
+            set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host, no_am_status_check=True)
+
+            set_port_baudrate(port_id=args.port, baudrate=args.baudrate_host)
+
+            time.sleep(3)
+            am_establish_connection(
+                port_id=args.port, print_log_disable=True, no_am_status_check=True,
+            )
+
+        read_temp(port_id=args.port)
+
+        if "w" == args.mode:
+            pass
+            upload_file_to_flash(args)
+        elif "r" == args.mode:
+            pass
+            download_file_from_flash(args)
+        elif "test" == args.mode:
+            log.info(
+                f"Firmware version: {read_firmware_version(no_am_status_check=False)[1]}"
+            )
+        close_port(args.port)

@@ -6,7 +6,7 @@ import re
 import humanize
 import logging
 
-import util
+import lib.scrpt.util as util
 
 
 log = logging.getLogger(__name__)
