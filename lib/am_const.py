@@ -3,15 +3,15 @@ from enum import Enum
 
 
 # uart port
-_UART_PORT_ID = '/dev/ttyUSB0'
-_UART_PORT_TYPE = 'uart'
-_UART_BAUDRATE_100K = 115200
-_UART_BAUDRATE_1M = 115200 * 7
+# _UART_PORT_ID = '/dev/ttyUSB0'
+# _UART_PORT_TYPE = 'uart'
+# _UART_BAUDRATE_100K = 115200
+# _UART_BAUDRATE_1M = 115200 * 7
 
 
 # usb cdc port
-_CDC_PORT_ID = '/dev/ttyACM0'
-_CDC_PORT_TYPE = 'cdc'
+# _CDC_PORT_ID = '/dev/ttyACM0'
+# _CDC_PORT_TYPE = 'cdc'
 
 
 RX_DATA_PACKET_HANDSHAKE_LENGTH = 4

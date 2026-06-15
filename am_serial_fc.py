@@ -8,11 +8,16 @@ from pathlib import Path
 
 from lib.am_crc import am_serial_compute_crc
 from lib.am_serial_ports import close_port, open_port, set_port_baudrate
-from lib.am_const import (
+
+
+from lib.am_serial_ports import (
     _UART_BAUDRATE_1M,
     _UART_BAUDRATE_100K,
     _UART_PORT_ID,
     _UART_PORT_TYPE,
+)
+
+from lib.am_const import (
     CONFIG_FLASH_SIZE,
     FLASH_PAGE_SIZE,
     FLASH_SECTOR_SIZE,
@@ -23,20 +28,21 @@ from lib.am_const import (
 from lib.am_serial_util import (
     am_establish_connection,
     flash_op,
-    read_firmware_version,
-    read_telemetry_regs,
     receive_data_packet,
-    send_data_packet,
-    sensor_setup_update_tint,
+    send_data_packet
+)
+
+from lib.am_serial_cmd import (
+    proxy_board_setup_update_tint,
     set_oct_uart_baudrate,
     system_setup_disable_activity_mode,
-    system_setup_enable_activity_mode,
-    system_setup_enable_print_log_mode,
+    read_telemetry_regs,
+    read_am_firmware_version
 )
-from lib.am_serial_util import read_bba_temperature as read_bba_temperature_eu
-from lib.am_serial_util import read_fpga_temperature as read_fpga_temperature_eu
-from lib.am_serial_util import read_sensor_temperature as read_sensor_temperature_eu
-from lib.custom_functions import convert_fpgaTemp_EUtoC
+
+if 'AVV_DEBUG' in os.environ:
+    from lib.am_serial_debug import run_am_serial_fc_debug
+
 
 DATA_CHUNK = RTX_DATA_PACKET_MAX_LENGTH
 
@@ -50,36 +56,9 @@ logging.basicConfig(
 
 logging.getLogger("lib.am_serial_ports").setLevel(logging.INFO)
 logging.getLogger("lib.am_serial_util").setLevel(logging.INFO)
-
+logging.getLogger("lib.am_serial_cmd").setLevel(logging.INFO)
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
-
-
-def convert_bba_temp(bba_temp_eu):
-    foo = bba_temp_eu * 0.0000366 + 0.5
-    temp = foo * (-207.9) + 478.17
-    return temp
-
-
-def read_bba_temperature(port_id, **args):
-    status, bba_eu = read_bba_temperature_eu(port_id=port_id, **args)
-    bba = bba_eu, convert_bba_temp(bba_eu)
-    log.debug(f"Read BBA. EU: 0x{round(bba[0]):04X}. Cels: {bba[1]:3.2f}")
-    return bba[1]
-
-
-def read_fpga_temperature(port_id, **args):
-    status, temp_eu = read_fpga_temperature_eu(port_id=port_id, **args)
-    temp_celsius = convert_fpgaTemp_EUtoC(temp_eu)
-    return temp_celsius
-
-
-def read_temp(port_id, **args):
-    fpga_temp = read_fpga_temperature(port_id=port_id, no_am_status_check=True, **args)
-    bba_temp = read_bba_temperature(port_id=port_id, no_am_status_check=True, **args)
-    log.info(f"Fpga temperature: {fpga_temp: 3.1f} C")
-    log.info(f"Sensor BBL temperature: {bba_temp: 3.1f} C")
-    return fpga_temp, bba_temp
 
 
 def read_status_reg():
@@ -111,7 +90,7 @@ def upload_data(port_id, data=[]):
     right = left + DATA_CHUNK if DATA_CHUNK < data_size else data_size
     while left < data_size:
         send_data_packet(
-            port_id=port_id, addr=left, data_packet=data[left:right], no_am_status_check=True
+            port_id=port_id, addr=left, data_packet=data[left:right]
         )
         left = right
         right = left + DATA_CHUNK if left + DATA_CHUNK < data_size else data_size
@@ -143,7 +122,7 @@ def check_data_integrity(args, data):
             log.error("Check integrity: Fail. Crc mismatch!!!")
         log.error(f"CRC gold vs CRC rx: 0x{gold_crc:X} vs 0x{rx_crc:X}")
 
-    # read_telemetry_regs(no_am_status_check=True)
+    # read_telemetry_regs()
 
     # no readout
     # if 'Config' == args.flash_type:  # only for config flash
@@ -163,7 +142,7 @@ def readout_compare_data(args, data):
     gold_crc = am_serial_compute_crc(data, crc_size=32)
     rx_crc = am_serial_compute_crc(rx_data, crc_size=32)
     log.info(f"CRC gold: 0x{gold_crc:08X} vs CRC rx data: 0x{rx_crc:08X}")
-    read_telemetry_regs(no_am_status_check=True)
+    read_telemetry_regs()
 
     # compare two data buffers
     # for i in range(len(data)):
@@ -296,90 +275,6 @@ def download_file_from_flash(args):
     )
 
 
-def send_sensor_stop_sequence(port_id, **args):
-    log.info('Send sensor "Stop sequence"..')
-    sensor_setup_update_tint(port_id=port_id, val_eu=0, **args)
-
-
-def down_file(args):
-    bin_folder = "bin"
-    args.file = os.path.join(bin_folder, "readout_file.bin")
-    args.addr = 0 * 1024 * 1024
-    args.size = 1 * 1024 * 1024
-    args.flash_type = "Settings"
-    args.mode = "r"
-    check_for_dumm(args, "r")
-    download_file_from_flash(args)
-
-
-def up_settings_file(args):
-    args.file = os.path.join('..', 'calibration/bin', '24020031_flash_firmware_0.7.0.bin')
-    args.flash_type = 'Settings'
-    # args.addr = 0* 1024 * 1024
-    # args.size = 2 * 1024 * 1024
-    args.mode = 'w'
-    check_for_dumm(args)
-    upload_file_to_flash(args)
-
-
-def up_cu_config_file(args, name=None):
-    bin_folder = 'bin'
-    assert name is not None
-    args.file = os.path.join(bin_folder, name)
-    args.flash_type = 'Config'
-    args.mode = 'w'
-    check_for_dumm(args)
-    upload_file_to_flash(args)
-
-
-def up_am_config_file(args, name):
-    bin_folder = 'bin'
-    args.file = os.path.join(bin_folder, name)
-    args.flash_type = 'Config'
-    args.mode = 'w'
-    check_for_dumm(args)
-    upload_file_to_flash(args)
-
-
-def run_debug(args):
-
-    if True:  # setup connection
-        open_port(
-            port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_am
-        )
-        am_establish_connection(
-            port_id=args.port, print_log_disable=True, no_am_status_check=True,
-        )
-        send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
-        system_setup_disable_activity_mode(
-            port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True
-        )
-        set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host, no_am_status_check=True)
-        set_port_baudrate(port_id=args.port, baudrate=args.baudrate_host)
-        time.sleep(3)
-        am_establish_connection(
-            port_id=args.port, print_log_disable=True, no_am_status_check=True,
-        )
-
-
-    #
-    # down_file(args)
-
-    #
-    up_cu_config_file(args, "oct640_cu_top.bin")
-    # up_cu_config_file(args, "oct640_cu_top_0_2_0.bin")
-    # up_cu_config_file(args, "oct640_cu_top_0.4.0-check-done.1+23.Branch.feature-check-done.Sha.425940bcb56841ce3a244947fdcc75e39a3a906f.bin")
-
-    # up_am_config_file(args, 'oct640_am_top_0_14_0.bin')
-    # up_am_config_file(args, 'top_pal_v2.bin')
-
-
-    #
-    # up_settings_file(args)
-
-    close_port(args.port)
-
-
 class CustomArgumentFormatter(
     argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter
 ):
@@ -506,13 +401,9 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
 
     args = parser.parse_args()
 
-    # Used for Sublime debug
-    if os.environ.get("AVV_DEBUG", None) is not None:
-        args.mode = "debug"
-
-    if "debug" == args.mode:
-        log.info(f"Run debug func")
-        run_debug(args)
+    if 'AVV_DEBUG' in os.environ:
+        # Used for Sublime debug
+        run_am_serial_fc_debug(args)
     else:
         check_for_dumm(args)
 
@@ -522,33 +413,28 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
                 port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_host
             )
             am_establish_connection(
-                port_id=args.port, print_log_disable=True, no_am_status_check=True,
+                port_id=args.port, print_log_disable=True,
             )
-            send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
-            system_setup_disable_activity_mode(
-                no_rx_cmd_check=True, no_am_status_check=True
-            )
+
+            proxy_board_setup_update_tint(port_id=args.port, val_eu=0)
+            system_setup_disable_activity_mode(port_id=args.port)
         else:
             open_port(
                 port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=args.baudrate_am
             )
             am_establish_connection(
-                port_id=args.port, print_log_disable=True, no_am_status_check=True,
+                port_id=args.port, print_log_disable=True,
             )
-            send_sensor_stop_sequence(port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True)
-            system_setup_disable_activity_mode(
-                port_id=args.port, no_rx_cmd_check=True, no_am_status_check=True
-            )
-            set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host, no_am_status_check=True)
+            proxy_board_setup_update_tint(port_id=args.port, val_eu=0)
+            system_setup_disable_activity_mode(port_id=args.port)
+            set_oct_uart_baudrate(port_id=args.port, baudrate=args.baudrate_host)
 
             set_port_baudrate(port_id=args.port, baudrate=args.baudrate_host)
 
             time.sleep(3)
             am_establish_connection(
-                port_id=args.port, print_log_disable=True, no_am_status_check=True,
+                port_id=args.port, print_log_disable=True,
             )
-
-        read_temp(port_id=args.port)
 
         if "w" == args.mode:
             pass
@@ -558,6 +444,6 @@ Serial port to communicate with hardware: smth like /dev/ttyUSB0 or /dev/ttyUSB1
             download_file_from_flash(args)
         elif "test" == args.mode:
             log.info(
-                f"Firmware version: {read_firmware_version(no_am_status_check=False)[1]}"
+                f"Firmware version: {read_am_firmware_version(port_id=args.port)[1]}"
             )
         close_port(args.port)
