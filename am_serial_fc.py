@@ -11,8 +11,12 @@ from lib.am_serial_ports import close_port, open_port, set_port_baudrate
 
 
 from lib.am_serial_ports import (
-    _UART_BAUDRATE_1M,
-    _UART_BAUDRATE_100K,
+    _UART_BAUDRATE_115K,
+    _UART_BAUDRATE_230K,
+    _UART_BAUDRATE_460K,
+    _UART_BAUDRATE_576K,
+    _UART_BAUDRATE_806K,
+    _UART_BAUDRATE_921K,
     _UART_PORT_ID,
     _UART_PORT_TYPE,
 )
@@ -339,17 +343,17 @@ Work mode: 'w' - write file to AM device flash; 'test' - 'read flash status regi
         "-b_am",
         "--baudrate_am",
         type=int,
-        choices=[_UART_BAUDRATE_100K, _UART_BAUDRATE_1M],
+        choices=[_UART_BAUDRATE_115K, _UART_BAUDRATE_230K, _UART_BAUDRATE_460K, _UART_BAUDRATE_576K, _UART_BAUDRATE_806K],
         help="AM device has given baudrate setup",
-        default=_UART_BAUDRATE_100K,
+        default=_UART_BAUDRATE_115K,
     )
     parser.add_argument(
         "-b_h",
         "--baudrate_host",
         type=int,
-        choices=[_UART_BAUDRATE_100K, _UART_BAUDRATE_1M],
+        choices=[_UART_BAUDRATE_115K, _UART_BAUDRATE_230K, _UART_BAUDRATE_460K, _UART_BAUDRATE_576K, _UART_BAUDRATE_806K],
         help="Use given baudrate for communication with AM device",
-        default=_UART_BAUDRATE_1M,
+        default=_UART_BAUDRATE_806K,
     )
     parser.add_argument(
         "-ft",

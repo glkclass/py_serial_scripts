@@ -12,8 +12,12 @@ _opened_ports = {}
 # uart port
 _UART_PORT_ID = '/dev/ttyUSB0'
 _UART_PORT_TYPE = 'uart'
-_UART_BAUDRATE_100K = 115200
-_UART_BAUDRATE_1M = 115200 * 7
+_UART_BAUDRATE_115K = 115200
+_UART_BAUDRATE_230K = 115200 * 2
+_UART_BAUDRATE_460K = 115200 * 4
+_UART_BAUDRATE_576K = 115200 * 5
+_UART_BAUDRATE_806K = 115200 * 7
+_UART_BAUDRATE_921K = 115200 * 8
 _UART_TIMEOUT = 15
 
 # usb cdc port
@@ -44,7 +48,7 @@ def get_port(port_id):
     return _opened_ports[port_id]
 
 
-def open_port(port_id, port_type, baudrate=_UART_BAUDRATE_100K, timeout=_UART_TIMEOUT):
+def open_port(port_id, port_type, baudrate=_UART_BAUDRATE_115K, timeout=_UART_TIMEOUT):
     global _opened_ports
     assert port_type in SUPPORTED_PORTS, 'Not supported port type!!!'
 

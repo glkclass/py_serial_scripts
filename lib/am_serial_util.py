@@ -8,7 +8,7 @@ from lib.am_crc import am_serial_compute_crc
 from lib.am_serial_ports import open_port, close_port, cleanup_port_buffer, send_packet, recieve_packet
 from lib.am_crc import CRC_32_SIZE
 
-from lib.am_serial_ports import _UART_TIMEOUT, _UART_PORT_TYPE, _UART_PORT_ID, _UART_BAUDRATE_100K
+from lib.am_serial_ports import _UART_TIMEOUT, _UART_PORT_TYPE, _UART_PORT_ID, _UART_BAUDRATE_115K
 
 from lib.am_const import TXN_LENGTH_STATUS_ERRROR_MASK, TXN_AM_STATUS_ERRROR_MASK, TXN_CMD_STATUS_ERRROR_MASK, TXN_CRC_STATUS_ERRROR_MASK
 from lib.am_const import RTX_DATA_PACKET_MAX_LENGTH, FLASH_PAGE_SIZE, SETTINGS_FLASH_SIZE, CONFIG_FLASH_SIZE, FLASH_SECTOR_SIZE
@@ -299,7 +299,7 @@ if __name__ == "__main__":
     # run_shell_cmd('lsusb')
     # run_shell_cmd('i2cdetect -l')
     # run_shell_cmd('ls -la')
-    open_port(port_id=_UART_PORT_ID, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_100K)
+    open_port(port_id=_UART_PORT_ID, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_115K)
     close_port()
     log.debug("Bye")
 
@@ -359,14 +359,14 @@ if __name__ == "__main__":
     #     """Access AM device using 'am serial' protocol """
 
     #     args.port = '/dev/ttyUSB0'
-    #     open_port(port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_100K, **args)
+    #     open_port(port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_115K, **args)
     #     am_establish_connection(print_log_disable=True)
     #     # system_setup_disable_calib_update_mode(no_am_status_check=True)
     #     log.info(f'Firmware version: {read_firmware_version(no_am_status_check=True)[1]}')
     #     read_temp()
 
     #     args.port = '/dev/ttyUSB1'
-    #     open_port(port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_100K, **args)
+    #     open_port(port_id=args.port, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_115K, **args)
     #     am_establish_connection(print_log_disable=True)
     #     # system_setup_disable_calib_update_mode(no_am_status_check=True)
     #     log.info(f'Firmware version: {read_firmware_version(no_am_status_check=True)[1]}')

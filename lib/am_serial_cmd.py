@@ -1,7 +1,7 @@
 import time
 import logging
 
-from lib.am_serial_ports import _UART_PORT_TYPE, _UART_PORT_ID, _UART_BAUDRATE_100K
+from lib.am_serial_ports import _UART_PORT_TYPE, _UART_PORT_ID, _UART_BAUDRATE_115K
 from lib.am_serial_ports import open_port, close_port
 from lib.am_const import SENSOR_SPI_TINT_REG_ADDR, SENSOR_SPI_GSK_REG_ADDR, SENSOR_SPI_GFID_REG_ADDR
 from lib.am_const import Cmd as CMD
@@ -215,6 +215,6 @@ def read_temp(port_id):
 
 
 if __name__ == "__main__":
-    open_port(port_id=_UART_PORT_ID, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_100K)
+    open_port(port_id=_UART_PORT_ID, port_type=_UART_PORT_TYPE, baudrate=_UART_BAUDRATE_115K)
     close_port()
     log.debug("Bye")
