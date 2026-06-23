@@ -26,7 +26,7 @@ TXN_CRC_STATUS_ERRROR_MASK = 8
 
 
 # Flash size consts
-SETTINGS_FLASH_SIZE = pow(2, 26)  # 2^26 Bytes = 64 MBytes.'Settings flash' size
+SETTINGS_FLASH_SIZE = pow(2, 27) - pow(2, 22)  # (128 - 4) Mbyte
 CONFIG_FLASH_SIZE = pow(2, 22)  # 2^22 Bytes = 4 MBytes. 'Config flash' size
 FLASH24_SIZE = pow(2, 24)  # 2^24 Bytes = 16 MBytes. Max flash size using 24-bit addressing
 FLASH32_SIZE = pow(2, 32)  # 2^32 Bytes = 4 GBytes. Max flash size using 32-bit addressing

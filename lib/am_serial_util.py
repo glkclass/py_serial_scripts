@@ -3,7 +3,7 @@ import subprocess
 import logging
 import random
 
-from lib.am_format import sprintf_arr
+from lib.scrpt.format import sprintf_arr
 from lib.am_crc import am_serial_compute_crc
 from lib.am_serial_ports import open_port, close_port, cleanup_port_buffer, send_packet, recieve_packet
 from lib.am_crc import CRC_32_SIZE

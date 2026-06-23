@@ -4,7 +4,7 @@ from serial import Serial
 # from smbus2 import SMBus, i2c_msg
 import logging
 
-from lib.am_format import to_hex
+from lib.scrpt.format import to_hex
 
 
 _opened_ports = {}
